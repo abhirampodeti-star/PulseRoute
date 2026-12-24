@@ -21,11 +21,12 @@ sockaddr_in address(uint16_t port) {
 }
 } // namespace
 std::string encode(const Packet &p) {
-  if (p.data.empty() || p.data.size() > max_payload)
+  if ((p.kind == Kind::ack) != p.data.empty() || p.kind > Kind::reliable ||
+      p.data.size() > max_payload)
     throw std::invalid_argument("payload length");
   std::string wire = "PRTE";
   wire.push_back(1);
-  wire.push_back(0);
+  wire.push_back(static_cast<char>(p.kind));
   auto append = [&](uint32_t n, int bytes) {
     for (int i = bytes - 1; i >= 0; --i)
       wire.push_back(static_cast<char>((n >> (8 * i)) & 255));
@@ -35,8 +36,9 @@ std::string encode(const Packet &p) {
   return wire + p.data;
 }
 Packet decode(std::string_view wire) {
-  if (wire.size() <= 12 || wire.size() > 1200 || wire.substr(0, 4) != "PRTE" ||
-      wire[4] != 1 || wire[5] != 0)
+  if (wire.size() < 12 || wire.size() > 1200 || wire.substr(0, 4) != "PRTE" ||
+      wire[4] != 1 || uint8_t(wire[5]) > 2 ||
+      ((wire[5] == 1) != (wire.size() == 12)))
     throw std::invalid_argument("bad header or size");
   auto read = [&](size_t pos, size_t count) {
     uint32_t n = 0;
@@ -46,7 +48,7 @@ Packet decode(std::string_view wire) {
   };
   if (read(10, 2) != wire.size() - 12)
     throw std::invalid_argument("length mismatch");
-  return {read(6, 4), std::string(wire.substr(12))};
+  return {read(6, 4), std::string(wire.substr(12)), Kind(uint8_t(wire[5]))};
 }
 Endpoint::Endpoint(uint16_t port)
     : fd_(socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0)) {
@@ -98,12 +100,19 @@ Endpoint::receive(std::chrono::milliseconds timeout) const {
   } while (Clock::now() < end);
   return {};
 }
-std::optional<Packet> Endpoint::try_receive() const {
+std::optional<Packet> Endpoint::try_receive(uint16_t *source) const {
   std::array<char, 1201> buf;
-  auto n = recv(fd_, buf.data(), buf.size(), 0);
+  sockaddr_in peer{};
+  socklen_t len = sizeof peer;
+  auto n = recvfrom(fd_, buf.data(), buf.size(), 0,
+                    reinterpret_cast<sockaddr *>(&peer), &len);
   if (n < 0 && (errno == EAGAIN || errno == EINTR))
     return {};
-  check(n, "recv");
+  check(n, "recvfrom");
+  if (peer.sin_addr.s_addr != htonl(INADDR_LOOPBACK))
+    throw std::invalid_argument("unexpected address");
+  if (source)
+    *source = ntohs(peer.sin_port);
   return decode({buf.data(), size_t(n)});
 }
 } // namespace pulse

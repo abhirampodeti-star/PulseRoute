@@ -1,6 +1,6 @@
-# PulseRoute v0.2 | Independent UDP processes
+# PulseRoute v0.3 | Deadline-aware selective reliability
 
-From the extracted directory in WSL Ubuntu, run `bash run.sh`. Requires a C++20 compiler, CMake 3.20+, Ninja and Python 3 (standard library only for the integration tests). The script builds, runs 14 tests, prints the original comparison and starts a receiver and sender on a dynamically allocated port. It checks the packets actually received.
+From the extracted directory in WSL Ubuntu, run `bash run.sh`. Requires a C++20 compiler, CMake 3.20+, Ninja and Python 3 (standard library only for the integration tests). The script builds, runs 21 tests, prints the original comparison and starts a receiver and sender on a dynamically allocated port. It checks the packets actually received.
 
 ## Live demo in two terminals
 
@@ -10,13 +10,21 @@ From the extracted directory in WSL Ubuntu, run `bash run.sh`. Requires a C++20 
 
 Both commands run inside the same WSL distribution from the project folder. If port 9000 is occupied, use another unused port in both terminals.
 
-- `receiver [port [count [timeout_ms]]]` defaults to 9000, 3 valid packets and 60000 ms total. Port 0 selects a free port. Invalid packets are counted and skipped. Timeout exits with code 2. Socket and argument failures exit with code 1.
-- `sender [port [interval_ms]]` defaults to 9000 and 100 ms. A fixed demonstration batch uses the v0.1 adaptive queue with an 80 kbps estimate. The first packet goes immediately. Subsequent sends wait 1–1000 ms as configured. TX reports local sends only.
-- Loopback only (127.0.0.1). No root or external network access required. UDP does not guarantee delivery or order. The demo expects normal local delivery. ACKs, duplicate handling and retries are scheduled for Milestone 3.
+- `receiver [port [count [timeout_ms [linger_ms]]]]` defaults to 9000, 3 valid packets and 60000 ms to reach the requested count. Port 0 selects a free port. Invalid packets are counted and skipped. Timeout exits with code 2. Socket and argument failures exit with code 1.
+- `sender [port [interval_ms [max_retries [rto_ms]]]]` defaults to 9000 and 100 ms. A fixed demonstration batch uses the v0.1 adaptive queue with an 80 kbps estimate. The first packet goes immediately. Subsequent sends wait 1–1000 ms as configured. TX reports local sends. Exit 2 indicates missing confirmations or incomplete sends.
+- Loopback only (127.0.0.1). No root or external network access required. UDP does not guarantee delivery or order. The demo expects normal local delivery.
+
+## Milestone 3 | Selective reliability
+
+Brake and diagnostic packets request ACKs. GPS is best effort. A successful default run reports `acked=2 retries=0 exhausted=0`. Each reliable ID has its own timer. The sender uses a fixed 200 ms timeout and up to three retries after the initial send. It waits for the final ACK until timeout or deadline, whichever comes first. The 256-entry window accepts ACKs from the configured loopback peer only. IDs must be unique during a session.
+
+The receiver counts each reliable (source port, ID) once and acknowledges repeats. After reaching the target it allows 800 ms for repeated ACKs. When tuning timers, allow at least max_retries times rto_ms plus scheduling margin for linger_ms. The cache lasts only for that process. A missing ACK leaves delivery uncertain. No persistent deduplication, authentication or remote networking is provided.
+
+Reproduce a lost final ACK after building with `python3 tests/loss.py build loss_ack`. Expect one retry, one suppressed duplicate and three unique deliveries. Other relay cases are `loss_data`, `loss_gps` and `retry_limit`. They use local UDP sockets without root privileges. The next milestone covers RTT estimation and network monitoring.
 
 ## Implementation record
 
-The receiver monitors a nonblocking socket and a monotonic one-shot timer with level-triggered epoll. It drains up to 32 packets per wakeup to keep timeouts responsive. The sender reuses the same reactor with timerfd for pacing. RAII closes descriptors on exit. The original synchronous demo retains its poll-based compatibility API. Wire format is unchanged.
+The receiver monitors a nonblocking socket and a monotonic one-shot timer with level-triggered epoll. It drains up to 32 packets per wakeup to keep timeouts responsive. The sender reuses the same reactor with timerfd for pacing. RAII closes descriptors on exit. The original synchronous demo retains its poll-based compatibility API. The updated receiver still accepts v0.1 best-effort data. Use matching v0.3 binaries for reliable traffic.
 
 ## Milestone 1 comparison demo
 
@@ -42,5 +50,5 @@ Received IDs include late arrivals. Expired counts packets removed before sendin
 
 See include/pulseroute/pulse.hpp. One thread owns the endpoints and bounded queue. The vector keeps arrival order for ties. Selection and expiry are linear in queue length. The caller supplies unique IDs and globally scoped replacement keys. Deadlines use the local monotonic clock and stay on the sender. Malformed packets raise std::invalid_argument.
 
-The v1 datagram has ASCII PRTE at offset 0, version 1 at 4, reserved zero at 5, a big-endian uint32 message ID at 6 and big-endian uint16 payload length at 10. Payload is 1 to 1188 bytes. No fragmentation.
+The v1 datagram has ASCII PRTE at offset 0, version 1 at 4, kind at 5 (0 best effort, 1 ACK, 2 reliable), a big-endian uint32 message ID at 6 and big-endian uint16 payload length at 10. Data payload is 1 to 1188 bytes. ACKs use the original ID and zero payload. No fragmentation.
 

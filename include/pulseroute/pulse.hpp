@@ -11,9 +11,11 @@ using Clock = std::chrono::steady_clock;
 using Time = Clock::time_point;
 using namespace std::chrono_literals;
 constexpr size_t max_payload = 1188;
+enum class Kind : uint8_t { data, ack, reliable };
 struct Packet {
   uint32_t id;
   std::string data;
+  Kind kind = Kind::data;
   bool operator==(const Packet &) const = default;
 };
 std::string encode(const Packet &);
@@ -26,7 +28,7 @@ class Endpoint {
 public:
   explicit Endpoint(uint16_t port = 0);
   int native_handle() const { return fd_; }
-  std::optional<Packet> try_receive() const;
+  std::optional<Packet> try_receive(uint16_t *source = nullptr) const;
   ~Endpoint();
   Endpoint(const Endpoint &) = delete;
   Endpoint &operator=(const Endpoint &) = delete;

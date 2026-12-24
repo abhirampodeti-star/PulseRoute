@@ -1,4 +1,5 @@
 #include "pulseroute/pulse.hpp"
+#include "pulseroute/reliability.hpp"
 #include <iostream>
 using namespace pulse;
 void require(bool ok) {
@@ -21,7 +22,38 @@ int main(int argc, char **argv) try {
   Message a{{1, std::string(1000, 'a')}, t + 10ms, 5};
   Message b{{2, "b"}, t + 50ms, 10};
   Queue q(1);
-  if (name == "codec") {
+  if (name == "ack") {
+    Packet ack{4, "", Kind::ack};
+    require(encode(ack).size() == 12 && decode(encode(ack)) == ack);
+    invalid([] { encode({1, "bad", Kind::ack}); });
+    invalid([] { encode({1, "", Kind::reliable}); });
+    auto wire = encode(ack);
+    wire[5] = 3;
+    invalid([&] { decode(wire); });
+  } else if (name == "deadline") {
+    Window w(3, 5ms);
+    a.packet.kind = Kind::reliable;
+    w.track(a, t);
+    w.track(b, t);
+    require(w.next() == t + 5ms);
+    int calls = 0;
+    auto send = [&](const Packet &) { ++calls; };
+    w.service(t + 5ms, send);
+    w.service(t + 10ms, send);
+    require(calls == 1 && w.empty() && w.expired == 1);
+    w.acknowledge({1, "", Kind::ack}, t + 11ms);
+    require(w.acked == 0);
+  } else if (name == "selective") {
+    Window w(0, 10ms);
+    a.packet.kind = b.packet.kind = Kind::reliable;
+    w.track(a, t);
+    w.track(b, t);
+    w.acknowledge({2, "", Kind::ack}, t + 1ms);
+    w.acknowledge({2, "", Kind::ack}, t + 2ms);
+    require(w.acked == 1 && !w.empty());
+    w.acknowledge({1, "", Kind::ack}, t + 10ms);
+    require(w.acked == 1 && w.expired == 1 && w.empty());
+  } else if (name == "codec") {
     require(encode(p) == std::string("PRTE\1\0\1\2\3\4\0\3a\0b", 15));
     require(decode(encode(p)) == p);
     p.data.resize(max_payload);
