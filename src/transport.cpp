@@ -48,10 +48,10 @@ Packet decode(std::string_view wire) {
     throw std::invalid_argument("length mismatch");
   return {read(6, 4), std::string(wire.substr(12))};
 }
-Endpoint::Endpoint()
+Endpoint::Endpoint(uint16_t port)
     : fd_(socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0)) {
   check(fd_, "socket");
-  auto local = address(0);
+  auto local = address(port);
   if (bind(fd_, reinterpret_cast<sockaddr *>(&local), sizeof local) < 0) {
     int error = errno;
     close(fd_);
@@ -93,13 +93,17 @@ Endpoint::receive(std::chrono::milliseconds timeout) const {
     check(ready, "poll");
     if (!ready)
       return {};
-    std::array<char, 1201> buf;
-    int n = recv(fd_, buf.data(), buf.size(), 0);
-    if (n < 0 && (errno == EAGAIN || errno == EINTR))
-      continue;
-    check(n, "recv");
-    return decode({buf.data(), size_t(n)});
+    if (auto packet = try_receive())
+      return packet;
   } while (Clock::now() < end);
   return {};
+}
+std::optional<Packet> Endpoint::try_receive() const {
+  std::array<char, 1201> buf;
+  auto n = recv(fd_, buf.data(), buf.size(), 0);
+  if (n < 0 && (errno == EAGAIN || errno == EINTR))
+    return {};
+  check(n, "recv");
+  return decode({buf.data(), size_t(n)});
 }
 } // namespace pulse

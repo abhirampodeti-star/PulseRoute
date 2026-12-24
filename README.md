@@ -1,6 +1,26 @@
-# PulseRoute v0.1 | First runnable milestone
+# PulseRoute v0.2 | Independent UDP processes
 
-Run `bash run.sh` in Ubuntu with g++, CMake and Ninja installed. No root access or Python needed. To save a new CSV after building, use `./build/demo > run.csv`.
+From the extracted directory in WSL Ubuntu, run `bash run.sh`. Requires a C++20 compiler, CMake 3.20+, Ninja and Python 3 (standard library only for the integration tests). The script builds, runs 14 tests, prints the original comparison and starts a receiver and sender on a dynamically allocated port. It checks the packets actually received.
+
+## Live demo in two terminals
+
+1. In the first terminal run `./build/receiver 9000`. Wait for READY.
+2. Within 60 seconds, in the second terminal run `./build/sender 9000 100`.
+3. Expect brake (4), gps-new (3), diagnostics (1). The old GPS update was replaced before sending. Both processes exit automatically.
+
+Both commands run inside the same WSL distribution from the project folder. If port 9000 is occupied, use another unused port in both terminals.
+
+- `receiver [port [count [timeout_ms]]]` defaults to 9000, 3 valid packets and 60000 ms total. Port 0 selects a free port. Invalid packets are counted and skipped. Timeout exits with code 2. Socket and argument failures exit with code 1.
+- `sender [port [interval_ms]]` defaults to 9000 and 100 ms. A fixed demonstration batch uses the v0.1 adaptive queue with an 80 kbps estimate. The first packet goes immediately. Subsequent sends wait 1–1000 ms as configured. TX reports local sends only.
+- Loopback only (127.0.0.1). No root or external network access required. UDP does not guarantee delivery or order. The demo expects normal local delivery. ACKs, duplicate handling and retries are scheduled for Milestone 3.
+
+## Implementation record
+
+The receiver monitors a nonblocking socket and a monotonic one-shot timer with level-triggered epoll. It drains up to 32 packets per wakeup to keep timeouts responsive. The sender reuses the same reactor with timerfd for pacing. RAII closes descriptors on exit. The original synchronous demo retains its poll-based compatibility API. Wire format is unchanged.
+
+## Milestone 1 comparison demo
+
+Run `bash run.sh` in Ubuntu with g++, CMake and Ninja installed. No root access needed. To save a new CSV after building, use `./build/demo > run.csv`.
 
 ## Demo
 
@@ -24,7 +44,3 @@ See include/pulseroute/pulse.hpp. One thread owns the endpoints and bounded queu
 
 The v1 datagram has ASCII PRTE at offset 0, version 1 at 4, reserved zero at 5, a big-endian uint32 message ID at 6 and big-endian uint16 payload length at 10. Payload is 1 to 1188 bytes. No fragmentation.
 
-## Progress
-
-Completed the library build, packet codec, bounded queue, four policies and loopback tests with CTest.
-Next split sender and receiver into separate processes with epoll and timerfd, then add ACKs, duplicate suppression, deadline-limited retries, RTT feedback and congestion control. Controlled netem trials, multipath, profiling, charts and the final report remain pending.

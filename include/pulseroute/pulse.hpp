@@ -19,12 +19,14 @@ struct Packet {
 std::string encode(const Packet &);
 Packet decode(std::string_view);
 
-// Each endpoint owns one loopback socket with a kernel-assigned port.
+// Each endpoint owns one loopback socket with an optional fixed port.
 class Endpoint {
   int fd_;
 
 public:
-  Endpoint();
+  explicit Endpoint(uint16_t port = 0);
+  int native_handle() const { return fd_; }
+  std::optional<Packet> try_receive() const;
   ~Endpoint();
   Endpoint(const Endpoint &) = delete;
   Endpoint &operator=(const Endpoint &) = delete;
