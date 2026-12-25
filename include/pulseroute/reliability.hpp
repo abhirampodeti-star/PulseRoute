@@ -50,11 +50,13 @@ public:
   }
 
   // Run service before dispatch. The application interval gates only new data.
-  template <class Send> bool dispatch(Queue &q, Time now, Send send) {
+  template <class Send>
+  bool dispatch(Queue &q, Time now, Send send,
+                Policy policy = Policy::adaptive) {
     q.expire(now);
     if (now < control_.ready() || retry())
       return false;
-    auto m = q.take(Policy::adaptive, now, budget());
+    auto m = q.take(policy, now, budget());
     if (!m)
       return false;
     send(m->packet);

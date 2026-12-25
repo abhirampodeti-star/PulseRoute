@@ -1,6 +1,12 @@
-# PulseRoute v0.5 | Congestion control and adaptive scheduling
+# PulseRoute v0.6 | Reproducible scheduler benchmarks
 
-From the repository root in WSL Ubuntu, run `bash run.sh`. Requires a C++20 compiler, CMake 3.20+, Ninja and Python 3 (standard library only for the integration tests). The script builds, runs 36 tests, prints the original comparison and starts a receiver and sender on a dynamically allocated port. It checks the packets actually received.
+From the repository root in WSL Ubuntu, run `bash run.sh`. Requires a C++20 compiler, CMake 3.20+, Ninja and Python 3 (standard library only for the integration tests). The script builds, runs 41 tests, prints the original comparison and starts a receiver and sender on a dynamically allocated port. It checks the packets actually received.
+
+## Milestone 6 | Benchmark results
+
+[Experiment guide and results](benchmarks/README.md) · [120 simulation trials](benchmarks/results/runs.csv) · [Policy comparison](benchmarks/results/summary.csv)
+
+After building, run `python3 benchmarks/run.py` to produce CSVs under `build/results`. The benchmark compares FIFO, strict priority, earliest deadline first and adaptive scheduling with matched traffic and random seeds. Adaptive led on mean delivered utility in four profiles. FIFO led on the poor link and priority led on the satellite-like link. All four struggled in both high-delay cases.
 
 ## Live demo in two terminals
 
