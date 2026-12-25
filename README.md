@@ -1,6 +1,12 @@
-# PulseRoute v0.6 | Reproducible scheduler benchmarks
+# PulseRoute v0.7 | Adaptive multipath UDP
 
-From the repository root in WSL Ubuntu, run `bash run.sh`. Requires a C++20 compiler, CMake 3.20+, Ninja and Python 3 (standard library only for the integration tests). The script builds, runs 41 tests, prints the original comparison and starts a receiver and sender on a dynamically allocated port. It checks the packets actually received.
+From the repository root in WSL Ubuntu, run `bash run.sh`. Requires a C++20 compiler, CMake 3.20+, Ninja and Python 3 (standard library only for the integration tests). The script builds, runs 50 tests, prints the original comparison and starts a receiver and sender on a dynamically allocated port. It checks the packets actually received.
+
+## Milestone 7 | Two-path transport
+
+[Multipath guide](benchmarks/MULTIPATH.md) · [80 paired trials](benchmarks/results/path_runs.csv) · [Routing comparison](benchmarks/results/path_summary.csv)
+
+After building, run `python3 benchmarks/paths.py` for deterministic trials or `python3 benchmarks/paths.py --mode loopback --duration-ms 500 --seeds 11` for two real UDP socket pairs. The new driver uses independent path probes, congestion windows and retry timers. Both paths share duplicate suppression. The existing single-path commands below still work.
 
 ## Milestone 6 | Benchmark results
 

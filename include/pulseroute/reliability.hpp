@@ -10,6 +10,7 @@ class Window {
     std::chrono::milliseconds timeout;
     std::optional<Congestion::Flight> flight;
     unsigned retries;
+    bool probe;
   };
   std::map<uint32_t, Pending> pending_;
   std::multimap<Time, Congestion::Flight> unconfirmed_;
@@ -27,7 +28,11 @@ public:
   const NetworkMonitor &monitor() const { return monitor_; }
   const Congestion &control() const { return control_; }
   Budget budget() const;
-  void track(const Message &m, Time now);
+  void track(const Message &m, Time now, unsigned prior_attempts = 0,
+             std::chrono::milliseconds override_rto = 0ms, bool probe = false);
+  bool outstanding(uint32_t id) const { return pending_.contains(id); }
+  void cancel(uint32_t id);
+  void advance(Time now) { update(now); }
   bool empty() const { return pending_.empty(); }
   Time next() const;
   void acknowledge(const Packet &packet, Time now);

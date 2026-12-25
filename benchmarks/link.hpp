@@ -31,6 +31,6 @@ public:
   Time now{};
   void send(const Packet &packet, unsigned attempt);
   std::optional<Datagram> receive(bool ack);
-  void advance(Time wake);
+  void advance(Time wake, Link *other = nullptr);
 };
 } // namespace bench

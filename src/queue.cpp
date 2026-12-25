@@ -49,11 +49,10 @@ bool Queue::fits(const Budget &budget) const {
   return std::any_of(pending_.begin(), pending_.end(),
                      [&](auto &m) { return eligible(m, budget); });
 }
-std::optional<Message> Queue::take(Policy policy, Time now,
-                                   const Budget &budget) {
+const Message *Queue::candidate(Policy policy, Time now,
+                                const Budget &budget) const {
   if (!budget.bps)
     throw std::invalid_argument("zero rate");
-  expire(now);
   if (pending_.empty())
     return {};
   // Prefer feasible messages, then reward value per byte and small slack.
@@ -97,6 +96,15 @@ std::optional<Message> Queue::take(Policy policy, Time now,
   }
   if (best == pending_.end())
     return {};
+  return &*best;
+}
+std::optional<Message> Queue::take(Policy policy, Time now,
+                                   const Budget &budget) {
+  expire(now);
+  auto chosen = candidate(policy, now, budget);
+  if (!chosen)
+    return {};
+  auto best = pending_.begin() + (chosen - pending_.data());
   auto m = std::move(*best);
   pending_.erase(best);
   return m;

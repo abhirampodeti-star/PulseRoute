@@ -73,6 +73,8 @@ public:
   bool full() const { return pending_.size() >= capacity_; }
   size_t size() const { return pending_.size(); }
   Time earliest_deadline() const;
+  // Call expire(now) first. Mutating the queue invalidates the result.
+  const Message *candidate(Policy, Time, const Budget &) const;
   bool fits(const Budget &) const;
   std::optional<Message> take(Policy, Time, const Budget &);
   std::optional<Message> take(Policy, Time, uint32_t bits_per_second);

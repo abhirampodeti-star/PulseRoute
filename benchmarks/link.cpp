@@ -40,6 +40,8 @@ void Link::send(const Packet &p, unsigned attempt) {
                                     profile.kbps);
   uint64_t key = (uint64_t(seed_) << 32) | (uint64_t(p.id) << 5) |
                  (attempt << 2) | (ack << 1);
+  if (p.id & (1u << 31))
+    key = mix(key ^ 0x64e6f0b65a91c321ULL);
   if (mix(key) % 1000000 < profile.loss_ppm) {
     ++drops;
     return;
@@ -65,11 +67,19 @@ std::optional<Datagram> Link::receive(bool ack) {
   }
   return Datagram{decode({buf.data(), size_t(n)}), 0};
 }
-void Link::advance(Time wake) {
+void Link::advance(Time wake, Link *other) {
+  if (other && simulated() != other->simulated())
+    throw std::invalid_argument("mixed clocks");
   if (simulated()) {
     for (auto &a : arrivals_)
       if (!a.empty())
         wake = std::min(wake, a.begin()->first);
+    if (other) {
+      for (auto &a : other->arrivals_)
+        if (!a.empty())
+          wake = std::min(wake, a.begin()->first);
+      other->now = wake;
+    }
     if (wake <= now)
       throw std::logic_error("virtual clock did not advance");
     now = wake;
@@ -82,10 +92,16 @@ void Link::advance(Time wake) {
         seconds.count(),
         std::chrono::duration_cast<std::chrono::nanoseconds>(left - seconds)
             .count()};
-    pollfd fds[] = {{sockets_[0], POLLIN, 0}, {sockets_[1], POLLIN, 0}};
-    if (ppoll(fds, 2, &ts, nullptr) < 0 && errno != EINTR)
+    pollfd fds[4] = {{sockets_[0], POLLIN, 0}, {sockets_[1], POLLIN, 0}};
+    if (other) {
+      fds[2] = {other->sockets_[0], POLLIN, 0};
+      fds[3] = {other->sockets_[1], POLLIN, 0};
+    }
+    if (ppoll(fds, other ? 4 : 2, &ts, nullptr) < 0 && errno != EINTR)
       throw std::system_error(errno, std::generic_category(), "ppoll");
   }
   now = Time{} + (Clock::now() - origin_);
+  if (other)
+    other->now = now;
 }
 } // namespace bench

@@ -9,7 +9,16 @@ Budget Window::budget() const {
           pending_.size() < 256,
           limit_ > 0};
 }
-void Window::track(const Message &m, Time now) {
+void Window::cancel(uint32_t id) {
+  auto i = pending_.find(id);
+  if (i == pending_.end())
+    return;
+  if (i->second.flight)
+    control_.release(*i->second.flight);
+  pending_.erase(i);
+}
+void Window::track(const Message &m, Time now, unsigned prior_attempts,
+                   std::chrono::milliseconds override_rto, bool probe) {
   if (m.packet.kind == Kind::ack)
     return;
   if (m.packet.kind == Kind::reliable &&
@@ -24,8 +33,9 @@ void Window::track(const Message &m, Time now) {
                          flight);
     return;
   }
-  auto rto = monitor_.rto();
-  pending_.emplace(m.packet.id, Pending{m, now + rto, rto, flight, 0});
+  auto rto = override_rto > 0ms ? override_rto : monitor_.rto();
+  pending_.emplace(m.packet.id,
+                   Pending{m, now + rto, rto, flight, prior_attempts, probe});
 }
 Time Window::next() const {
   Time result = Time::max();
@@ -70,7 +80,10 @@ void Window::acknowledge(const Packet &packet, Time now) {
   } else {
     if (p.flight) {
       monitor_.on_ack(now - p.flight->sent, p.retries != 0);
-      control_.confirm(*p.flight, now, p.retries == 0);
+      if (p.probe)
+        control_.release(*p.flight);
+      else
+        control_.confirm(*p.flight, now, p.retries == 0);
     }
     // Late ACKs while a retry is queued complete the message. The original
     // attempt was already counted as timed out and released.

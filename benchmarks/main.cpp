@@ -1,6 +1,6 @@
 #include "../apps/args.hpp"
-#include "link.hpp"
 #include "pulseroute/reliability.hpp"
+#include "workload.hpp"
 #include <algorithm>
 #include <ctime>
 #include <fstream>
@@ -10,42 +10,6 @@
 #include <random>
 using namespace bench;
 namespace {
-struct Stream {
-  const char *name;
-  unsigned period_ms, bytes, deadline_ms;
-  uint8_t utility;
-  Kind kind;
-};
-constexpr std::array streams{
-    Stream{"brake", 100, 128, 20, 100, Kind::reliable},
-    Stream{"obstacle", 25, 512, 50, 40, Kind::reliable},
-    Stream{"gps", 20, 256, 100, 15, Kind::data},
-    Stream{"sensor", 10, 1024, 500, 5, Kind::data},
-    Stream{"camera_chunk", 4, 1100, 200, 3, Kind::data},
-    Stream{"log_chunk", 50, 1000, 1000, 1, Kind::reliable}};
-struct Record {
-  size_t stream;
-  Time created;
-  unsigned attempts = 0;
-  std::optional<Time> arrived{};
-  auto deadline() const {
-    return created + std::chrono::milliseconds(streams[stream].deadline_ms);
-  }
-};
-std::vector<Record> generate(unsigned seed, Time end) {
-  std::vector<Record> trace;
-  std::mt19937 rng(seed);
-  for (size_t i = 0; i < streams.size(); ++i) {
-    auto period = streams[i].period_ms;
-    for (auto at = Time{} + std::chrono::milliseconds(rng() % period); at < end;
-         at += std::chrono::milliseconds(period))
-      trace.push_back({i, at});
-  }
-  std::stable_sort(trace.begin(), trace.end(),
-                   [](auto &a, auto &b) { return a.created < b.created; });
-  return trace;
-}
-
 double ms(Clock::duration duration) {
   return std::chrono::duration<double, std::milli>(duration).count();
 }
@@ -156,13 +120,7 @@ void run(Policy policy, unsigned seed, unsigned duration_ms,
     q.expire(now);
     while (next < trace.size() && trace[next].created <= now) {
       auto &r = trace[next++];
-      auto &s = streams[r.stream];
-      Message m{{uint32_t(next), std::string(s.bytes, 'x'), s.kind},
-                r.deadline(),
-                s.utility};
-      if (std::string_view(s.name) == "gps")
-        m.replacement_key = 1;
-      q.try_push(m, now);
+      q.try_push(make_message(r, uint32_t(next)), now);
     }
     stats.queue_peak = std::max(stats.queue_peak, q.size());
     auto transmit = [&](const Packet &p) {
