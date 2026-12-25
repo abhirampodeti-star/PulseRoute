@@ -1,7 +1,7 @@
 # PulseRoute | Windows setup | C++20 on Ubuntu 24.04 LTS under WSL 2
 # Read in order. Copy commands without the leading "# " into the named shell.
-# pip reads only the two Python package lines at the end. It cannot install
-# Windows features or Ubuntu packages. No application code is needed yet.
+# pip reads only the Python package lines at the end. It cannot install
+# Windows features or Ubuntu packages. Run the dashboard from the repository root.
 #
 # 1. WINDOWS | Use an updated Windows 11 PC with hardware virtualization
 # enabled in BIOS/UEFI. Windows 10 build 19041+ also supports wsl --install.
@@ -74,16 +74,19 @@
 # may be unavailable even when task-clock works. Use native Linux for
 # definitive timing and hardware counters. Record kernel and CPU details.
 #
-# 6. UBUNTU | Optional until visualization (phase 15)
+# 6. UBUNTU | Milestone 8 performance dashboard
 # sudo apt install -y python3 python3-venv python3-pip
 # cd ~/PulseRoute
 # python3 -m venv .venv
 # source .venv/bin/activate
 # python -m pip install -r Requirements.txt
 # python -m pip check
-# python -c "import matplotlib, streamlit; print(matplotlib.__version__, streamlit.__version__)"
+# python tests/dashboard_checks.py -v
+# python -m streamlit run dashboard/app.py
+# Open http://localhost:8501 in Windows. Use Ctrl+C to stop the server.
 # Repeat the cd and source commands in each new shell for Python work.
-# Direct dependencies below target Ubuntu 24.04's Python 3.12.
-# These are proposed ranges. Lock resolved versions when building the dashboard.
-matplotlib>=3.8,<4
-streamlit>=1.35,<2
+# Direct dependencies tested on Python 3.12. Matplotlib is for offline plots.
+matplotlib==3.11.2
+streamlit==1.56.0
+plotly==6.9.0
+pandas==2.3.3

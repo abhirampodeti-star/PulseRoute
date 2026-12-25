@@ -1,4 +1,34 @@
-# PulseRoute v0.7 | Adaptive multipath UDP
+# PulseRoute v0.8 | Deadline-aware UDP transport
+
+PulseRoute sends time-sensitive messages over UDP. It compares scheduling policies, retries messages within their deadlines and switches between network paths when a link fails.
+
+## Milestone 8 | Benchmark explorer
+
+Explore 200 recorded simulations in a Streamlit and Plotly dashboard. The dashboard reads the CSVs in [benchmarks/results](benchmarks/results) and runs independently of the C++ build.
+
+![PulseRoute dashboard comparing adaptive scheduling with FIFO on a dynamic network](dashboard/preview.png)
+
+Run these commands from the repository root in Ubuntu 24.04 under WSL 2. The [setup guide](Requirements.txt) covers Python 3.12 and the other development tools.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r Requirements.txt
+python -m streamlit run dashboard/app.py
+```
+
+Open [localhost:8501](http://localhost:8501) in Windows. Stop the server with Ctrl+C. Run `python tests/dashboard_checks.py -v` in the activated environment to check the data, charts and controls.
+
+- **Scheduling** compares 120 trials across six network scenarios. Inspect deadline success by stream, latency percentiles, simulated drops, retransmission cost and host measurements.
+- **Multipath** compares 80 trials across four scenarios. Select **Path A outage** to inspect failures and recoveries, or **Lossy alerts** to compare the benefit of critical copies with their traffic cost.
+- Choose a scenario, strategy, baseline and seed. **All seeds** averages five runs. Each latency percentile is averaged across runs. Cards show the selected strategy and its difference from the baseline. Charts include all four strategies.
+- **Export CSV** saves the selected strategy’s rows. Expand **Trial data** to download the same scenario and seed selection across all strategies. The two experiments use different workloads, so compare results within each view.
+
+### Optional live UDP check
+
+After building the transport, open **Scheduling → Live UDP check** and select **Run UDP check**. A separate table updates after each scheduler finishes. Download the four measured rows directly from the panel. This runs on the machine hosting Streamlit using local UDP sockets, seed 11, 500 ms of traffic and one second of drain per policy. No external network or special privileges are required. Host load can change these results. The experiment leaves the published CSVs untouched.
+
+## Build and test the transport
 
 From the repository root in WSL Ubuntu, run `bash run.sh`. Requires a C++20 compiler, CMake 3.20+, Ninja and Python 3 (standard library only for the integration tests). The script builds, runs 50 tests, prints the original comparison and starts a receiver and sender on a dynamically allocated port. It checks the packets actually received.
 

@@ -1,0 +1,54 @@
+[data-testid="stHeader"], [data-testid="stToolbar"] {display:none}
+[data-testid="stMainBlockContainer"] {max-width:1500px; padding:1.1rem 3.5% 4rem}
+[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] {gap:1.05rem}
+[data-testid="stAppViewContainer"] {background:radial-gradient(ellipse 72% 380px at 50% 0%,#111d2d 0%,#0a101a 100%)}
+.brand {display:flex;align-items:center;gap:10px;font-size:23px;font-weight:720;letter-spacing:-.9px}
+.brand img {width:41px;height:32px}
+.brand .context {font-size:14px;font-weight:450;letter-spacing:0;color:#aebed4;border-left:1px solid #354154;padding-left:18px;margin-left:9px}
+.labhead {border-top:1px solid #273448;padding:22px 0 0}
+.labhead h1 {font-size:clamp(26px,2.6vw,37px);font-weight:660;letter-spacing:-1px;line-height:1.18;padding:0!important;margin:0}
+.hints {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px;color:#a3b5ce;font-size:14px}
+.tag {color:#56dfc6;font-size:11px;font-weight:600;letter-spacing:1.25px;display:inline-flex;gap:7px;align-items:center;text-transform:uppercase}
+.tag:before {content:'';width:6px;height:6px;border-radius:50%;background:#50e5c6}
+[data-testid="stWidgetLabel"] p {color:#a6b7cd;font-size:13px;font-weight:500}
+[data-baseweb="select"] > div {border:1px solid #2b384a;background:#131e2d;border-radius:9px}
+[data-testid="stButtonGroup"] button {min-height:40px;border-radius:9px!important;padding-inline:19px}
+[data-testid="stDownloadButton"] button {font-weight:650;border-radius:9px;min-height:42px}
+[data-testid="stVerticalBlockBorderWrapper"], [data-testid="stVerticalBlock"][style*="border: 1px"] {background-color:#111a28}
+.st-key-nav [data-testid="stButtonGroup"] {justify-content:flex-end}
+.tiles {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.tile {border-radius:14px;background:linear-gradient(115deg,#142031,#111a28);border:1px solid #27354a;padding:17px 20px 16px}
+.tile .label {font-size:14px;color:#b5c5db;display:flex;align-items:center;justify-content:space-between;gap:7px;font-weight:500}
+.tile .label img {width:20px;height:20px;flex-shrink:0}
+.tile strong {display:block;font-weight:650;font-size:clamp(26px,2.5vw,36px);letter-spacing:-.9px;line-height:1.45;font-variant-numeric:tabular-nums}
+.tile small {font-size:17px;color:#c3d2e6;font-weight:500;letter-spacing:0}
+.tile .comp {color:#a0b0c6;font-size:13px;line-height:1.7}
+.diff {font-size:12px;font-weight:600;padding:2px 6px;border-radius:5px;margin-right:5px;background:#25334a;color:#c7d6e9;white-space:nowrap}
+.up {color:#58e4bf;background:#143933}
+.down {color:#ff999e;background:#402934}
+.panel-title {font-size:18px;line-height:1.4;font-weight:600;letter-spacing:-.4px}
+.panel-sub {color:#9baec7;font-size:13px;line-height:1.55;margin-top:3px}
+.st-key-top [data-testid="stColumn"]:last-child {padding-top:20px}
+.st-key-top {border-top:1px solid #273448}
+.st-key-top .labhead {border:0}
+[data-testid="stExpander"] {background:#111a28;border-radius:12px}
+[data-testid="stPlotlyChart"] {overflow:hidden}
+@media(max-width:980px){
+  .tiles {gap:10px}
+  .tile {padding:13px}
+  .tile .comp,.tile .label {font-size:12px}
+  .brand .context {display:none}
+}
+@media(max-width:720px){
+  .tiles {grid-template-columns:1fr 1fr}
+  .tile strong {font-size:24px}
+  .tile small {font-size:14px}
+  .tile .label img {width:16px}
+  .st-key-top [data-testid="stColumn"]:last-child {padding-top:0}
+  .st-key-filters [data-testid="stColumn"] {min-width:45%!important;flex:1 1 45%!important}
+  .st-key-nav [data-testid="stButtonGroup"] {justify-content:flex-start}
+  .brand {font-size:20px;gap:6px}
+  .brand img {width:30px}
+  [data-testid="stButtonGroup"] button {padding-inline:12px}
+  [data-baseweb="select"] {font-size:14px}
+}
