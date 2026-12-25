@@ -39,3 +39,9 @@ The dashboard test skips its live case when run alone without a benchmark execut
 ## Get a verified build
 
 Successful pushes to main upload a commit-specific Linux archive and SHA-256 checksum to the [Actions run](https://github.com/abhirampodeti-star/PulseRoute/actions/workflows/ci.yml) for 14 days. Pull requests and manual runs exercise packaging without uploading. Follow the [CLI guide](CLI.md) after downloading. The [v1.0 release](https://github.com/abhirampodeti-star/PulseRoute/releases/tag/v1.0) preserves the submission files separately from short-lived CI artifacts.
+
+## Publish a verified tag
+
+The [release workflow](../.github/workflows/release.yml) runs when a maintainer changes [the release manifest](../.github/release.json) on main. Update the manifest only to publish a release. Provide an existing version tag, its exact commit, the successful main CI run ID for that commit and the SHA-256 digest of the Linux archive. Publish while the CI artifact is available.
+
+The workflow checks the tag and run before packaging the tagged source, report and release notes. It checks the binary digest before uploading. A manual dispatch on main can retry an interrupted publication. Existing releases are never overwritten.
