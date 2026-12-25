@@ -1,6 +1,6 @@
-# PulseRoute v0.3 | Deadline-aware selective reliability
+# PulseRoute v0.4 | Adaptive retry timing and network monitoring
 
-From the extracted directory in WSL Ubuntu, run `bash run.sh`. Requires a C++20 compiler, CMake 3.20+, Ninja and Python 3 (standard library only for the integration tests). The script builds, runs 21 tests, prints the original comparison and starts a receiver and sender on a dynamically allocated port. It checks the packets actually received.
+From the repository root in WSL Ubuntu, run `bash run.sh`. Requires a C++20 compiler, CMake 3.20+, Ninja and Python 3 (standard library only for the integration tests). The script builds, runs 27 tests, prints the original comparison and starts a receiver and sender on a dynamically allocated port. It checks the packets actually received.
 
 ## Live demo in two terminals
 
@@ -11,20 +11,30 @@ From the extracted directory in WSL Ubuntu, run `bash run.sh`. Requires a C++20 
 Both commands run inside the same WSL distribution from the project folder. If port 9000 is occupied, use another unused port in both terminals.
 
 - `receiver [port [count [timeout_ms [linger_ms]]]]` defaults to 9000, 3 valid packets and 60000 ms to reach the requested count. Port 0 selects a free port. Invalid packets are counted and skipped. Timeout exits with code 2. Socket and argument failures exit with code 1.
-- `sender [port [interval_ms [max_retries [rto_ms]]]]` defaults to 9000 and 100 ms. A fixed demonstration batch uses the v0.1 adaptive queue with an 80 kbps estimate. The first packet goes immediately. Subsequent sends wait 1–1000 ms as configured. TX reports local sends. Exit 2 indicates missing confirmations or incomplete sends.
+- `sender [port [interval_ms [max_retries [initial_rto_ms]]]]` defaults to 9000 and 100 ms. A fixed demonstration batch uses the v0.1 adaptive queue with an 80 kbps estimate. The first packet goes immediately. Subsequent sends wait 1–1000 ms as configured. TX reports local sends. Exit 2 indicates missing confirmations or incomplete sends.
 - Loopback only (127.0.0.1). No root or external network access required. UDP does not guarantee delivery or order. The demo expects normal local delivery.
+
+## Milestone 4 | Monitoring
+
+The sender prints a final NET line for its peer. Each first-attempt ACK before the message deadline contributes one monotonic round-trip time sample. Retransmitted packets still count toward delivery confirmation but give ambiguous timing (Karn’s algorithm). With zero samples, RTT fields are omitted.
+
+- The first sample initializes SRTT to the measured RTT and RTTVAR to half that value. Later samples update RTTVAR with 1/4 of the absolute error against the previous SRTT and SRTT with 1/8 of the new measurement.
+- The next new reliable message uses SRTT + max(1 ms, 4 × RTTVAR), rounded up to milliseconds and bounded to 50–5000 ms for this lab. Existing timers retain their original schedule. Each retry doubles its own wait up to 5000 ms. Deadlines still take precedence.
+- The reported rto_ms is the base timeout for new messages. timeout_ratio is timeouts / (timeouts + confirmed ACKs), or zero before any outcomes. It estimates missing feedback per resolved reliable attempt. Lost data, delayed ACKs and lost ACKs can all cause timeouts. GPS and attempts terminated by expiry are excluded. A lost GPS message cannot be detected by this sender.
+
+Run `ctest --test-dir build -R 'rtt|bounds|karn|backoff|independent|censored'` for deterministic timing tests. The UDP relay cases also check sample counts and timeout ratios.
 
 ## Milestone 3 | Selective reliability
 
-Brake and diagnostic packets request ACKs. GPS is best effort. A successful default run reports `acked=2 retries=0 exhausted=0`. Each reliable ID has its own timer. The sender uses a fixed 200 ms timeout and up to three retries after the initial send. It waits for the final ACK until timeout or deadline, whichever comes first. The 256-entry window accepts ACKs from the configured loopback peer only. IDs must be unique during a session.
+Brake and diagnostic packets request ACKs. GPS is best effort. A successful default run reports `acked=2 retries=0 exhausted=0`. Each reliable ID has its own timer. The sender starts with a 200 ms timeout and up to three retries after the initial send. It waits for the final ACK until timeout or deadline, whichever comes first. The 256-entry window accepts ACKs from the configured loopback peer only. IDs must be unique during a session.
 
-The receiver counts each reliable (source port, ID) once and acknowledges repeats. After reaching the target it allows 800 ms for repeated ACKs. When tuning timers, allow at least max_retries times rto_ms plus scheduling margin for linger_ms. The cache lasts only for that process. A missing ACK leaves delivery uncertain. No persistent deduplication, authentication or remote networking is provided.
+The receiver counts each reliable (source port, ID) once and acknowledges repeats. After reaching the target it allows 1600 ms for repeated ACKs. Choose linger_ms to cover the sum of retry intervals plus scheduling margin. Three retries starting at 200 ms take 200 + 400 + 800 = 1400 ms. Longer initial or learned timeouts may require increasing linger_ms. The cache lasts only for that process. A missing ACK leaves delivery uncertain. No persistent deduplication, authentication or remote networking is provided.
 
-Reproduce a lost final ACK after building with `python3 tests/loss.py build loss_ack`. Expect one retry, one suppressed duplicate and three unique deliveries. Other relay cases are `loss_data`, `loss_gps` and `retry_limit`. They use local UDP sockets without root privileges. The next milestone covers RTT estimation and network monitoring.
+Reproduce a lost final ACK after building with `python3 tests/loss.py build loss_ack`. Expect one retry, one suppressed duplicate and three unique deliveries. Other relay cases are `loss_data`, `loss_gps` and `retry_limit`. They use local UDP sockets without root privileges. Milestone 5 will add congestion control.
 
 ## Implementation record
 
-The receiver monitors a nonblocking socket and a monotonic one-shot timer with level-triggered epoll. It drains up to 32 packets per wakeup to keep timeouts responsive. The sender reuses the same reactor with timerfd for pacing. RAII closes descriptors on exit. The original synchronous demo retains its poll-based compatibility API. The updated receiver still accepts v0.1 best-effort data. Use matching v0.3 binaries for reliable traffic.
+The receiver monitors a nonblocking socket and a monotonic one-shot timer with level-triggered epoll. It drains up to 32 packets per wakeup to keep timeouts responsive. The sender reuses the same reactor with timerfd for pacing. RAII closes descriptors on exit. The original synchronous demo retains its poll-based compatibility API. The updated receiver still accepts v0.1 best-effort data. Use matching v0.4 binaries for reliable traffic.
 
 ## Milestone 1 comparison demo
 

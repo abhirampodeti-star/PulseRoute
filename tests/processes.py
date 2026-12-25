@@ -50,7 +50,8 @@ def main():
             out = rx.communicate(timeout=6)[0]
             print(out, end='')
             expected = ['4 brake', '3 gps-new', '1 diagnostics']
-            require(tx.stdout.splitlines() == ['TX ' + s for s in expected] +
+            require(tx.stdout.splitlines()[-1].startswith("NET samples=2 "), tx.stdout)
+            require(tx.stdout.splitlines()[:-1] == ['TX ' + s for s in expected] +
                     ['DONE sent=3 replaced=1 expired=0 acked=2 retries=0 exhausted=0'], tx.stdout)
             dropped = 2 if case == 'bad_packet' else 0
             require(rx.returncode == 0 and out.splitlines() ==

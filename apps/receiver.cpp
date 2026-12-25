@@ -10,7 +10,7 @@ int main(int argc, char **argv) try {
   int port = argc > 1 ? number(argv[1], 0, 65535) : 9000;
   int count = argc > 2 ? number(argv[2], 1, 100000) : 3;
   int timeout = argc > 3 ? number(argv[3], 1, 3600000) : 60000;
-  int linger = argc > 4 ? number(argv[4], 0, 60000) : 800;
+  int linger = argc > 4 ? number(argv[4], 0, 60000) : 1600;
   Endpoint socket(port);
   Reactor loop(&socket);
   loop.arm(std::chrono::milliseconds(timeout));

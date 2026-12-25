@@ -1,12 +1,13 @@
 #include "args.hpp"
 #include "pulseroute/reactor.hpp"
 #include "pulseroute/reliability.hpp"
+#include <iomanip>
 #include <iostream>
 using namespace pulse;
 int main(int argc, char **argv) try {
   if (argc > 5)
     throw std::invalid_argument(
-        "sender [port [interval_ms [max_retries [rto_ms]]]]");
+        "sender [port [interval_ms [max_retries [initial_rto_ms]]]]");
   int port = argc > 1 ? number(argv[1], 1, 65535) : 9000;
   auto interval =
       std::chrono::milliseconds(argc > 2 ? number(argv[2], 1, 1000) : 100);
@@ -32,8 +33,9 @@ int main(int argc, char **argv) try {
     if (now >= next) {
       auto m = q.take(Policy::adaptive, now, 80000);
       if (m) {
+        auto sent_at = Clock::now();
         socket.send(port, m->packet);
-        window.track(*m, now);
+        window.track(*m, sent_at);
         std::cout << "TX " << m->packet.id << " " << m->packet.data
                   << std::endl;
         ++sent;
@@ -67,6 +69,14 @@ int main(int argc, char **argv) try {
             << " expired=" << q.stats().expired + window.expired
             << " acked=" << window.acked << " retries=" << window.retried
             << " exhausted=" << window.exhausted << '\n';
+  const auto &net = window.monitor();
+  std::cout << std::fixed << std::setprecision(3)
+            << "NET samples=" << net.samples();
+  if (net.samples())
+    std::cout << " last_ms=" << net.last_ms() << " srtt_ms=" << net.srtt_ms()
+              << " rttvar_ms=" << net.variation_ms();
+  std::cout << " rto_ms=" << net.rto().count() << " timeouts=" << net.timeouts()
+            << " timeout_ratio=" << net.timeout_ratio() << '\n';
   return sent == 3 && window.acked == 2 ? 0 : 2;
 } catch (const std::exception &e) {
   std::cerr << e.what() << '\n';

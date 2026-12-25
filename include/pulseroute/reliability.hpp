@@ -1,5 +1,5 @@
 #pragma once
-#include "pulse.hpp"
+#include "monitor.hpp"
 #include <algorithm>
 #include <map>
 #include <stdexcept>
@@ -8,25 +8,27 @@ namespace pulse {
 class Window {
   struct Pending {
     Message message;
-    Time due;
+    Time sent, due;
+    std::chrono::milliseconds timeout;
     unsigned retries;
   };
   std::map<uint32_t, Pending> pending_;
   unsigned limit_;
-  std::chrono::milliseconds rto_;
+  NetworkMonitor monitor_;
 
 public:
   unsigned acked = 0, retried = 0, expired = 0, exhausted = 0;
   Window(unsigned limit, std::chrono::milliseconds rto)
-      : limit_(limit), rto_(rto) {
-    if (rto <= 0ms)
-      throw std::invalid_argument("nonpositive timeout");
-  }
+      : limit_(limit), monitor_(rto) {}
+  const NetworkMonitor &monitor() const { return monitor_; }
   void track(const Message &m, Time now) {
     if (m.packet.kind != Kind::reliable)
       return;
     if (pending_.size() >= 256 ||
-        !pending_.emplace(m.packet.id, Pending{m, now + rto_, 0}).second)
+        !pending_
+             .emplace(m.packet.id,
+                      Pending{m, now, now + monitor_.rto(), monitor_.rto(), 0})
+             .second)
       throw std::logic_error("window full or ID reused");
   }
   bool empty() const { return pending_.empty(); }
@@ -44,8 +46,10 @@ public:
       return;
     if (now >= i->second.message.deadline)
       ++expired;
-    else
+    else {
+      monitor_.on_ack(now - i->second.sent, i->second.retries != 0);
       ++acked;
+    }
     pending_.erase(i);
   }
   // Leave a full timeout after the final retry for its ACK.
@@ -57,13 +61,16 @@ public:
       else if (now < p.due) {
         ++i;
         continue;
-      } else if (p.retries >= limit_)
+      } else if (p.retries >= limit_) {
+        monitor_.on_timeout();
         ++exhausted;
-      else {
+      } else {
         send(p.message.packet);
+        monitor_.on_timeout();
         ++retried;
         ++p.retries;
-        p.due = now + rto_;
+        p.timeout = std::min(NetworkMonitor::max_rto, 2 * p.timeout);
+        p.due = now + p.timeout;
         ++i;
         continue;
       }
