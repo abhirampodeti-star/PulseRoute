@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(PulseRoute VERSION 0.9.0 LANGUAGES CXX)
+project(PulseRoute VERSION 1.0.0 LANGUAGES CXX)
 set(CMAKE_CXX_EXTENSIONS OFF)
 add_compile_options(-Wall -Wextra -Wpedantic)
 add_library(pulseroute src/transport.cpp src/queue.cpp src/reactor.cpp src/congestion.cpp src/reliability.cpp src/multipath.cpp)

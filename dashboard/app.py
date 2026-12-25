@@ -220,5 +220,5 @@ with st.expander("How to read the results"):
     Compare strategies within each view. Recorded latency distributions are available for scheduling only.
     """)
     doc = "MULTIPATH.md" if multi else "README.md"
-    st.markdown(f"[Experiment design and limitations](https://github.com/abhirampodeti-star/PulseRoute/blob/v0.9/benchmarks/{doc})")
-st.caption("PulseRoute　 /　 v0.9　 ·　 Recorded benchmark results")
+    st.markdown(f"[Experiment design and limitations](https://github.com/abhirampodeti-star/PulseRoute/blob/v1.0/benchmarks/{doc})")
+st.caption("PulseRoute　 /　 v1.0　 ·　 Recorded benchmark results")

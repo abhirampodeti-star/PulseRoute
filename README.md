@@ -1,4 +1,4 @@
-# PulseRoute v0.9 | Deadline-aware UDP transport
+# PulseRoute v1.0 | Deadline-aware UDP transport
 
 [![PulseRoute CI](https://github.com/abhirampodeti-star/PulseRoute/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/abhirampodeti-star/PulseRoute/actions/workflows/ci.yml)
 
@@ -6,15 +6,17 @@ PulseRoute is a C++20 networking library and experiment suite for Linux. It sche
 
 [System design and algorithms](docs/DESIGN.md) · [Wire protocol](docs/PROTOCOL.md) · [Transport demos](docs/TRANSPORT.md) · [Verification and delivery](docs/VERIFICATION.md)
 
-## Run the demo
+[Technical report (PDF)](docs/PulseRoute-v1.0-Report.pdf) · [Five-minute demo](docs/DEMO.md) · [Release downloads](https://github.com/abhirampodeti-star/PulseRoute/releases/tag/v1.0)
+
+## Quick start
 
 On Ubuntu 24.04 or WSL 2, install a C++20 compiler, CMake 3.20+, Ninja and Python 3.12. See [Windows and Ubuntu setup](Requirements.txt) for a fresh machine. From the repository root, run the following command.
 
 ```bash
-bash run.sh
+python3 scripts/demo.py
 ```
 
-The script builds the transport, runs 52 tests and compares four schedulers. It starts a receiver on an available loopback port and checks three deliveries in order — brake, gps-new and diagnostics. The old GPS update is replaced before transmission. Only the Python standard library is required for this demo.
+The demo builds the transport, shows how it recovers from a lost acknowledgment and reproduces 60 simulation trials. It starts a receiver on an available loopback port and checks three deliveries in order — brake, gps-new and diagnostics. The old GPS update is replaced before transmission. Only the Python standard library is required for this demo.
 
 ## Experiment results
 
@@ -28,9 +30,9 @@ The benchmark uses matched workloads and five random seeds per scenario. Each si
 
 Adaptive scheduling led on mean delivered utility in four of six scenarios. FIFO led on the poor link and priority led on the satellite-like link. See the [scheduling trials](benchmarks/results/runs.csv) and [multipath trials](benchmarks/results/path_runs.csv) for individual observations.
 
-After `bash run.sh`, run `python3 benchmarks/run.py` and `python3 benchmarks/paths.py` to regenerate the two experiments under `build/`. For real UDP socket pairs on one host, try `python3 benchmarks/paths.py --mode loopback --duration-ms 500 --seeds 11`.
+For all 52 transport tests and the original comparison demo, run `bash run.sh`. Then run `python3 benchmarks/run.py` and `python3 benchmarks/paths.py` to regenerate the two experiments under `build/`. For real UDP socket pairs on one host, try `python3 benchmarks/paths.py --mode loopback --duration-ms 500 --seeds 11`.
 
-## Milestone 9 | Automated verification and delivery
+## Automated verification and delivery
 
 [GitHub Actions](.github/workflows/ci.yml) checks the Release build, eight dashboard tests and deterministic replay of all 200 trials. A second build runs the transport suite under address and undefined-behavior sanitizers. Successful pushes to main provide a [Linux CLI archive](docs/CLI.md) and checksum in the Actions run. The [verification guide](docs/VERIFICATION.md) explains how to reproduce the checks locally.
 

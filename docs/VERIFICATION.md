@@ -12,6 +12,7 @@ source .venv/bin/activate
 python3 -m pip install -r Requirements.txt
 python3 -m pip check
 bash scripts/verify.sh release
+python3 scripts/demo.py
 bash scripts/verify.sh sanitizers
 bash scripts/package.sh
 ```
@@ -23,6 +24,7 @@ The two build directories are independent. The default compile parallelism is tw
 | Release | 52 CTest cases including codec, queues, timing, congestion, relay loss, failure recovery and process behavior |
 | Dashboard | Eight checks covering data, aggregates, charts, filters, exports and a live four-policy UDP run |
 | Replay | 120 scheduling and 80 multipath trials regenerate both raw CSVs and both summary CSVs byte for byte |
+| Interview demo | Run two live UDP examples and match all 60 simulation rows for the dynamic, outage and lossy-alert scenarios |
 | Sanitizers | The same 52 CTest cases with AddressSanitizer, leak detection and UndefinedBehaviorSanitizer |
 | Package | Verify the checksum, extract the archive and run the demo, sender, receiver and both benchmark drivers |
 
@@ -36,4 +38,4 @@ The dashboard test skips its live case when run alone without a benchmark execut
 
 ## Get a verified build
 
-Successful pushes to main upload a commit-specific Linux archive and SHA-256 checksum to the [Actions run](https://github.com/abhirampodeti-star/PulseRoute/actions/workflows/ci.yml) for 14 days. Pull requests and manual runs exercise packaging without uploading. Follow the [CLI guide](CLI.md) after downloading. Delivery ends at the build artifact. The workflow does not publish a GitHub release or deploy a server.
+Successful pushes to main upload a commit-specific Linux archive and SHA-256 checksum to the [Actions run](https://github.com/abhirampodeti-star/PulseRoute/actions/workflows/ci.yml) for 14 days. Pull requests and manual runs exercise packaging without uploading. Follow the [CLI guide](CLI.md) after downloading. The [v1.0 release](https://github.com/abhirampodeti-star/PulseRoute/releases/tag/v1.0) preserves the submission files separately from short-lived CI artifacts.
