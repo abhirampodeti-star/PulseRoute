@@ -34,7 +34,7 @@
 # cd ~/PulseRoute
 # cp "/mnt/c/Users/YOUR_WINDOWS_USERNAME/Downloads/Requirements.txt" .
 # sudo apt update
-# sudo apt install -y build-essential cmake ninja-build git gdb pkg-config libgtest-dev libbenchmark-dev
+# sudo apt install -y build-essential cmake ninja-build python3 git gdb pkg-config libgtest-dev libbenchmark-dev
 # g++ --version
 # cmake --version
 # ninja --version
@@ -48,7 +48,7 @@
 # code .
 # In the WSL window install Microsoft C/C++ (ms-vscode.cpptools) and
 # CMake Tools (ms-vscode.cmake-tools) using "Install in WSL".
-# GitHub hosting and Actions need a GitHub account later, no local runner.
+# GitHub hosts the CI runner. No local runner or GitHub credentials are needed for local tests.
 #
 # 4. UBUNTU | Network experiments (needed by phase 12)
 # sudo apt install -y iproute2 iputils-ping tcpdump iperf3 ethtool
@@ -82,6 +82,7 @@
 # python -m pip install -r Requirements.txt
 # python -m pip check
 # python tests/dashboard_checks.py -v
+# For the full CI checks see docs/VERIFICATION.md.
 # python -m streamlit run dashboard/app.py
 # Open http://localhost:8501 in Windows. Use Ctrl+C to stop the server.
 # Repeat the cd and source commands in each new shell for Python work.

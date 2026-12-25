@@ -1,0 +1,48 @@
+name: PulseRoute CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: Requirements.txt
+      - name: Check compiler and install dependencies
+        run: |
+          g++ --version
+          cmake --version
+          ninja --version
+          python3 -m pip install -r Requirements.txt
+          python3 -m pip check
+      - name: Release build, dashboard and benchmark replay
+        run: bash scripts/verify.sh release
+      - name: AddressSanitizer and UndefinedBehaviorSanitizer
+        run: bash scripts/verify.sh sanitizers
+      - name: Package and smoke-test Linux binaries
+        run: bash scripts/package.sh
+      - name: Deliver verified Linux build
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: PulseRoute-linux-x64-${{ github.sha }}
+          path: |
+            build/PulseRoute-linux-x64.tar.gz
+            build/PulseRoute-linux-x64.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 14

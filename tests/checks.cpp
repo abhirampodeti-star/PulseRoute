@@ -84,6 +84,26 @@ int main(int argc, char **argv) try {
     require(q.push(a, t) && q.push(b, t));
     require(q.take(Policy::fifo, t, 1000).value().packet == b.packet &&
             q.stats().replaced == 1);
+  } else if (name == "invalid_replacement") {
+    // An invalid update must leave a full queue's current value intact.
+    a.replacement_key = b.replacement_key = 42;
+    require(q.try_push(a, t) == Admission::accepted);
+    b.priority = 0;
+    require(q.try_push(b, t) == Admission::invalid);
+    require(q.stats().replaced == 0 && q.stats().rejected == 1);
+    require(q.take(Policy::fifo, t, 80000).value().packet == a.packet);
+  } else if (name == "late_pending_ack") {
+    // A timeout releases the original flight before the retry is sent.
+    Window w(2, 5ms);
+    b.packet.kind = Kind::reliable;
+    w.track(b, t);
+    w.advance(t + 5ms);
+    require(w.outstanding(2) && w.control().inflight() == 0);
+    w.acknowledge({2, "", Kind::ack}, t + 6ms);
+    w.service(t + 7ms, [](const Packet &) { require(false); });
+    require(w.empty() && w.acked == 1 && w.retried == 0);
+    require(w.monitor().timeouts() == 1 && w.monitor().samples() == 0);
+    require(w.control().inflight() == 0);
   } else if (name == "capacity") {
     require(q.push(a, t) && !q.push(b, t) && q.stats().rejected == 1);
   } else if (name == "policies") {
