@@ -5,9 +5,9 @@
 #include <iostream>
 using namespace pulse;
 int main(int argc, char **argv) try {
-  if (argc > 5)
-    throw std::invalid_argument(
-        "sender [port [interval_ms [max_retries [initial_rto_ms]]]]");
+  if (argc > 6)
+    throw std::invalid_argument("sender [port [interval_ms [max_retries "
+                                "[initial_rto_ms [bulk_count]]]]]");
   int port = argc > 1 ? number(argv[1], 1, 65535) : 9000;
   auto interval =
       std::chrono::milliseconds(argc > 2 ? number(argv[2], 1, 1000) : 100);
@@ -16,33 +16,56 @@ int main(int argc, char **argv) try {
       std::chrono::milliseconds(argc > 4 ? number(argv[4], 10, 5000) : 200));
   Endpoint socket;
   Reactor loop(&socket);
-  Queue q;
+  const int bulk = argc > 5 ? number(argv[5], 1, 10000) : 0;
+  Queue q(16);
+  int produced = 0;
+  unsigned stalls = 0;
+  bool stalled = false;
   auto start = Clock::now();
-  q.push({{1, "diagnostics", Kind::reliable}, start + 30s, 1}, start);
-  q.push({{2, "gps-old"}, start + 10s, 4, 42}, start);
-  q.push({{3, "gps-new"}, start + 10s, 4, 42}, start);
-  q.push({{4, "brake", Kind::reliable}, start + 5s, 10}, start);
+  if (!bulk) {
+    q.push({{1, "diagnostics", Kind::reliable}, start + 30s, 1}, start);
+    q.push({{2, "gps-old"}, start + 10s, 4, 42}, start);
+    q.push({{3, "gps-new"}, start + 10s, 4, 42}, start);
+    q.push({{4, "brake", Kind::reliable}, start + 5s, 10}, start);
+  }
   int sent = 0;
   Time next = start;
-  while (next != Time::max() || !window.empty()) {
+  while (produced < bulk || q.size() || !window.empty() ||
+         window.control().inflight()) {
     auto now = Clock::now();
     window.service(now, [&](const Packet &p) {
       socket.send(port, p);
       std::cout << "RETRY " << p.id << std::endl;
     });
-    if (now >= next) {
-      auto m = q.take(Policy::adaptive, now, 80000);
-      if (m) {
-        auto sent_at = Clock::now();
-        socket.send(port, m->packet);
-        window.track(*m, sent_at);
-        std::cout << "TX " << m->packet.id << " " << m->packet.data
-                  << std::endl;
-        ++sent;
-      }
-      next = (!m || sent == 3) ? Time::max() : Clock::now() + interval;
+    q.expire(now);
+    // Bounded producer. Advance the ID only when admission succeeds.
+    while (produced < bulk && !q.full()) {
+      Message m{{uint32_t(produced + 1), std::string(max_payload, 'B'),
+                 Kind::reliable},
+                now + 30s,
+                1};
+      if (q.try_push(m, now) != Admission::accepted)
+        throw std::logic_error("bulk admission");
+      ++produced;
     }
-    auto wake = std::min(next, window.next());
+    if (now >= next && q.size()) {
+      bool sent_now = window.dispatch(q, Clock::now(), [&](const Packet &p) {
+        socket.send(port, p);
+        std::cout << "TX " << p.id << " " << (bulk ? "bulk" : p.data)
+                  << std::endl;
+      });
+      if (sent_now) {
+        ++sent;
+        next = Clock::now() + interval;
+      }
+    }
+    bool blocked = q.size() && !q.fits(window.budget());
+    if (blocked && !stalled)
+      ++stalls;
+    stalled = blocked;
+    auto wake = window.wake(q, next);
+    if (produced < bulk && !q.size())
+      continue;
     if (wake == Time::max())
       break;
     auto delay =
@@ -70,6 +93,13 @@ int main(int argc, char **argv) try {
             << " acked=" << window.acked << " retries=" << window.retried
             << " exhausted=" << window.exhausted << '\n';
   const auto &net = window.monitor();
+  const auto &cc = window.control();
+  std::cout << "FLOW cwnd_bytes=" << cc.cwnd()
+            << " inflight_bytes=" << cc.inflight()
+            << " peak_bytes=" << cc.peak() << " reductions=" << cc.reductions()
+            << " stalls=" << stalls
+            << " delivery_bps=" << uint64_t(cc.delivery_bps())
+            << " pacing_bps=" << cc.pacing_bps(net) << '\n';
   std::cout << std::fixed << std::setprecision(3)
             << "NET samples=" << net.samples();
   if (net.samples())
@@ -77,7 +107,9 @@ int main(int argc, char **argv) try {
               << " rttvar_ms=" << net.variation_ms();
   std::cout << " rto_ms=" << net.rto().count() << " timeouts=" << net.timeouts()
             << " timeout_ratio=" << net.timeout_ratio() << '\n';
-  return sent == 3 && window.acked == 2 ? 0 : 2;
+  return sent == (bulk ? bulk : 3) && window.acked == unsigned(bulk ? bulk : 2)
+             ? 0
+             : 2;
 } catch (const std::exception &e) {
   std::cerr << e.what() << '\n';
   return 1;

@@ -56,6 +56,10 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as relay, \
         require(int(stats['samples']) == (1 if retries else 2), stats)
         timeouts = retries + failed
         require(int(stats['timeouts']) == timeouts, stats)
+        flow = dict(pair.split('=') for pair in sent.splitlines()[-2].split()[1:])
+        require(flow['inflight_bytes'] == '0', flow)
+        require(int(flow['cwnd_bytes']) == max(1200, 4800 >> timeouts), flow)
+        require(int(flow['reductions']) == timeouts, flow)
         expected = timeouts / (timeouts + 2 - failed)
         require(abs(float(stats['timeout_ratio']) - expected) < .001, stats)
         require(seen[target] == 1 + retries and seen[0, 3] == 1, seen)

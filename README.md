@@ -1,6 +1,6 @@
-# PulseRoute v0.4 | Adaptive retry timing and network monitoring
+# PulseRoute v0.5 | Congestion control and adaptive scheduling
 
-From the repository root in WSL Ubuntu, run `bash run.sh`. Requires a C++20 compiler, CMake 3.20+, Ninja and Python 3 (standard library only for the integration tests). The script builds, runs 27 tests, prints the original comparison and starts a receiver and sender on a dynamically allocated port. It checks the packets actually received.
+From the repository root in WSL Ubuntu, run `bash run.sh`. Requires a C++20 compiler, CMake 3.20+, Ninja and Python 3 (standard library only for the integration tests). The script builds, runs 36 tests, prints the original comparison and starts a receiver and sender on a dynamically allocated port. It checks the packets actually received.
 
 ## Live demo in two terminals
 
@@ -11,8 +11,20 @@ From the repository root in WSL Ubuntu, run `bash run.sh`. Requires a C++20 comp
 Both commands run inside the same WSL distribution from the project folder. If port 9000 is occupied, use another unused port in both terminals.
 
 - `receiver [port [count [timeout_ms [linger_ms]]]]` defaults to 9000, 3 valid packets and 60000 ms to reach the requested count. Port 0 selects a free port. Invalid packets are counted and skipped. Timeout exits with code 2. Socket and argument failures exit with code 1.
-- `sender [port [interval_ms [max_retries [initial_rto_ms]]]]` defaults to 9000 and 100 ms. A fixed demonstration batch uses the v0.1 adaptive queue with an 80 kbps estimate. The first packet goes immediately. Subsequent sends wait 1–1000 ms as configured. TX reports local sends. Exit 2 indicates missing confirmations or incomplete sends.
+- `sender [port [interval_ms [max_retries [initial_rto_ms [bulk_count]]]]]` defaults to 9000 and 100 ms. Omit bulk_count for the three-message demo. Set it to 1–10000 for a stream of full-sized reliable packets. The first packet goes immediately. The configured interval (1–1000 ms) sets the minimum gap between new packets. Congestion control can defer them longer. TX reports local sends. Exit 2 indicates missing confirmations or incomplete sends.
 - Loopback only (127.0.0.1). No root or external network access required. UDP does not guarantee delivery or order. The demo expects normal local delivery.
+
+## Milestone 5 | Congestion control
+
+Run `python3 tests/flow.py build` after building. A local UDP peer withholds ACKs for the first four full datagrams, checks that no fifth datagram arrives for another 100 ms, then returns credit. The sender must deliver 24 packets without retries, grow the window to 9600 bytes and finish with zero bytes outstanding. The producer queue holds only 16 messages. For a manual run use `./build/receiver 9000 24` followed by `./build/sender 9000 1 2 2000 24` in a second terminal.
+
+The final FLOW line reports the window, current and peak outstanding bytes, loss epochs (reductions), episodes with no eligible queue entry (stalls), estimated ACK delivery rate and pacing rate. Byte counts include the 12-byte application header and exclude UDP/IP headers.
+
+- **AIMD.** Start with 4800 bytes. Each window of acknowledged bytes adds 1200 up to 307200. The first timeout halves the window down to a 1200-byte minimum. Attempts already in flight share one reduction. If outstanding bytes exceed the reduced window, sends wait until there is room again. Expiry alone releases bytes without a loss signal.
+- **Pacing.** Every attempt consumes byte credit and advances the next send time by its serialization interval. The initial estimate uses 100 ms RTT. Subsequent pacing uses the window divided by smoothed RTT (minimum 1 ms), capped by a probe rate of 1.25 times the measured rate with a floor of one full packet per RTT. Actual sends also depend on the millisecond event timer and application interval. Best-effort traffic reserves credit for one estimated RTT and cannot grow the window.
+- **Rate measurement.** Each clean ACK samples bytes acknowledged during that packet’s flight divided by elapsed time. New samples carry 1/8 weight. ACK batching and application demand can bias this estimate. It measures recent delivery, not physical link capacity.
+- **Scheduling.** Due retries that fit go first in deadline order. New messages must fit the remaining credit regardless of priority. The adaptive score combines priority per byte, urgency and estimated success. Delivery time uses serialization plus half SRTT. The timeout ratio models failure, squared when there is time and permission for a second attempt. These are heuristics. The original single-process comparison below remains a fixed-rate baseline.
+- **Backpressure.** Queue::try_push returns accepted, replaced, full or invalid. Callers retain their message when full and can resume after space opens. The sender pauses bulk production at capacity and shares one epoll loop for feedback, expiry and pacing.
 
 ## Milestone 4 | Monitoring
 
@@ -30,11 +42,11 @@ Brake and diagnostic packets request ACKs. GPS is best effort. A successful defa
 
 The receiver counts each reliable (source port, ID) once and acknowledges repeats. After reaching the target it allows 1600 ms for repeated ACKs. Choose linger_ms to cover the sum of retry intervals plus scheduling margin. Three retries starting at 200 ms take 200 + 400 + 800 = 1400 ms. Longer initial or learned timeouts may require increasing linger_ms. The cache lasts only for that process. A missing ACK leaves delivery uncertain. No persistent deduplication, authentication or remote networking is provided.
 
-Reproduce a lost final ACK after building with `python3 tests/loss.py build loss_ack`. Expect one retry, one suppressed duplicate and three unique deliveries. Other relay cases are `loss_data`, `loss_gps` and `retry_limit`. They use local UDP sockets without root privileges. Milestone 5 will add congestion control.
+Reproduce a lost final ACK after building with `python3 tests/loss.py build loss_ack`. Expect one retry, one suppressed duplicate and three unique deliveries. Other relay cases are `loss_data`, `loss_gps` and `retry_limit`. They use local UDP sockets without root privileges.
 
 ## Implementation record
 
-The receiver monitors a nonblocking socket and a monotonic one-shot timer with level-triggered epoll. It drains up to 32 packets per wakeup to keep timeouts responsive. The sender reuses the same reactor with timerfd for pacing. RAII closes descriptors on exit. The original synchronous demo retains its poll-based compatibility API. The updated receiver still accepts v0.1 best-effort data. Use matching v0.4 binaries for reliable traffic.
+The receiver monitors a nonblocking socket and a monotonic one-shot timer with level-triggered epoll. It drains up to 32 packets per wakeup to keep timeouts responsive. The sender reuses the same reactor with timerfd for pacing. RAII closes descriptors on exit. The original synchronous demo retains its poll-based compatibility API. The updated receiver still accepts v0.1 best-effort data. Use matching v0.5 binaries for reliable traffic.
 
 ## Milestone 1 comparison demo
 

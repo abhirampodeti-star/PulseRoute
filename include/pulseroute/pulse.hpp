@@ -44,6 +44,16 @@ struct Message {
   uint8_t priority;
   std::optional<uint32_t> replacement_key{};
 };
+struct Budget {
+  uint32_t bps;
+  size_t bytes = 1200;
+  double delay_ms = 0;
+  double timeout_ratio = 0;
+  double rto_ms = 0;
+  bool allow_reliable = true;
+  bool allow_retry = true;
+};
+enum class Admission { accepted, replaced, full, invalid };
 struct Stats {
   size_t expired = 0, replaced = 0, rejected = 0;
 };
@@ -51,11 +61,20 @@ class Queue {
   std::vector<Message> pending_;
   size_t capacity_;
   Stats stats_;
-  void expire(Time);
 
 public:
+  void expire(Time);
   explicit Queue(size_t capacity = 256) : capacity_(capacity) {}
-  bool push(Message, Time);
+  Admission try_push(const Message &, Time);
+  bool push(const Message &m, Time now) {
+    auto result = try_push(m, now);
+    return result == Admission::accepted || result == Admission::replaced;
+  }
+  bool full() const { return pending_.size() >= capacity_; }
+  size_t size() const { return pending_.size(); }
+  Time earliest_deadline() const;
+  bool fits(const Budget &) const;
+  std::optional<Message> take(Policy, Time, const Budget &);
   std::optional<Message> take(Policy, Time, uint32_t bits_per_second);
   Stats stats() const { return stats_; }
 };
