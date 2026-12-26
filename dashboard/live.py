@@ -12,7 +12,7 @@ from trials import SCHEDULERS, csv_bytes
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "benchmarks"))
-from run import POLICIES, trial
+from run import ALL_POLICIES as POLICIES, trial
 
 
 def binary():

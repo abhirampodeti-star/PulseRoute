@@ -30,7 +30,7 @@ CONDITIONS = {
     "alerts": "Brake alerts only   ·   A drops 15% of packets   ·   B drops 10%",
     "long_rtt": "A · 300 ms one way   /   B · 40 ms one way   ·   Both exceed the 20 ms brake deadline",
 }
-SCHEDULERS = {"fifo": "FIFO", "priority": "Priority", "edf": "EDF", "adaptive": "Adaptive"}
+SCHEDULERS = {"fifo": "FIFO", "priority": "Priority", "edf": "EDF", "adaptive": "Adaptive", "wfq": "WFQ"}
 ROUTES = {"a_only": "Path A", "b_only": "Path B", "adaptive": "Adaptive", "redundant": "Redundant"}
 STREAMS = {
     "brake_dsr": "Brake", "obstacle_dsr": "Obstacle", "gps_dsr": "GPS",
@@ -47,22 +47,30 @@ MULTI = {"routing", "replicas", "forward_bytes", "replica_bytes", "rerouted", *(
 HOST = ["cpu_pct", "cpu_ms", "peak_rss_kib", "dispatch_ns"]
 
 
+def scheduler_data(root, file):
+    original = pd.read_csv(root / file)
+    fair = pd.read_csv(root / ("wfq_" + file))
+    if list(fair.columns) != list(original.columns) or not fair["policy"].eq("wfq").all():
+        raise ValueError(f"Incompatible weighted fair queueing data in {file}.")
+    return pd.concat([original, fair], ignore_index=True)
+
+
 def load_trials(multi, root=SOURCE):
     field = "routing" if multi else "policy"
     labels = ROUTES if multi else SCHEDULERS
     scenarios = PATHS if multi else SCENARIOS
-    df = pd.read_csv(root / ("path_runs.csv" if multi else "runs.csv"))
+    df = pd.read_csv(root / "path_runs.csv") if multi else scheduler_data(root, "runs.csv")
     missing = (MAIN | (MULTI if multi else SCHEDULE)) - set(df)
     if missing:
         raise ValueError(f"Missing trial columns {sorted(missing)}")
     keys = ["mode", "scenario", field, "seed", "duration_ms", "drain_ms"]
     if not multi:
         keys.append("phases")
-        profiles = pd.read_csv(root / "profile.csv")
+        profiles = scheduler_data(root, "profile.csv")
         df = df.merge(profiles[keys + HOST], on=keys, how="left", validate="one_to_one")
         if df[HOST].isna().any().any():
             raise ValueError("A trial is missing host measurements.")
-    expected = pd.MultiIndex.from_product([scenarios, labels, df.seed.unique()])
+    expected = pd.MultiIndex.from_product([scenarios, labels, [11, 23, 37, 53, 71]])
     actual = pd.MultiIndex.from_frame(df[["scenario", field, "seed"]])
     if df.empty or not actual.is_unique or len(actual.symmetric_difference(expected)):
         raise ValueError("Each scenario needs one trial per strategy and seed.")

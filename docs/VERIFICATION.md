@@ -1,6 +1,6 @@
 # Verification and delivery
 
-[PulseRoute CI](../.github/workflows/ci.yml) runs on pushes to main, pull requests targeting main and manual dispatch. The Ubuntu 24.04 runner uses Python 3.12, GCC, CMake and Ninja. The workflow has read-only repository access. All tests use simulations or loopback sockets. No external test host, root privileges or NetEm setup is required.
+[PulseRoute CI](../.github/workflows/ci.yml) runs on pushes to main, pull requests targeting main and manual dispatch. The Ubuntu 24.04 runner uses Python 3.12, GCC, CMake and Ninja. The workflow has read-only repository access. The standard suite uses simulations and loopback sockets without privileges. A separate main-branch check runs [NetEm](../tests/netem.py) in isolated network and mount namespaces on the disposable GitHub runner. It verifies delivery, a total blackout and independent feedback on both paths. Pull requests skip this privileged step.
 
 ## Reproduce a run on WSL 2
 
@@ -21,14 +21,14 @@ The two build directories are independent. The default compile parallelism is tw
 
 | Stage | What must pass |
 |---|---|
-| Release | 52 CTest cases including codec, queues, timing, congestion, relay loss, failure recovery and process behavior |
-| Dashboard | Eight checks covering data, aggregates, charts, filters, exports and a live four-policy UDP run |
-| Replay | 120 scheduling and 80 multipath trials regenerate both raw CSVs and both summary CSVs byte for byte |
-| Interview demo | Run two live UDP examples and match all 60 simulation rows for the dynamic, outage and lossy-alert scenarios |
-| Sanitizers | The same 52 CTest cases with AddressSanitizer, leak detection and UndefinedBehaviorSanitizer |
-| Package | Verify the checksum, extract the archive and run the demo, sender, receiver and both benchmark drivers |
+| Release | 58 CTest cases including codec, queues, timing, congestion, relay loss, failure recovery and process behavior |
+| Dashboard | Eight checks covering data, aggregates, charts, filters, exports and a live five-policy UDP run |
+| Replay | 150 scheduling and 80 multipath trials reproduce all six deterministic raw and summary CSVs byte for byte |
+| UDP demo | Run two live UDP examples and match all 60 simulation rows for the dynamic, outage and lossy-alert scenarios |
+| Sanitizers | The same 58 CTest cases with AddressSanitizer, leak detection and UndefinedBehaviorSanitizer |
+| Package | Verify the checksum, extract the archive and run the demo, session example, sender, receiver and both benchmark drivers |
 
-The dashboard test skips its live case when run alone without a benchmark executable. The full release stage builds that executable first. Simulation output goes to `build/release/replay`. Host-dependent resource measurements in `profile.csv` and real UDP timings are excluded from the byte comparison. The dashboard checks the published host measurements against the trial keys.
+A separate CMake project compiles and runs against the installed package. The dashboard test skips its live case when run alone without a benchmark executable. The full release stage builds that executable first. Simulation output goes to `build/release/replay`. Host-dependent resource measurements in `profile.csv` and real UDP timings are excluded from the byte comparison. The dashboard checks the published host measurements against the trial keys.
 
 ## Diagnose a failure
 
@@ -38,10 +38,10 @@ The dashboard test skips its live case when run alone without a benchmark execut
 
 ## Get a verified build
 
-Successful pushes to main upload a commit-specific Linux archive and SHA-256 checksum to the [Actions run](https://github.com/abhirampodeti-star/PulseRoute/actions/workflows/ci.yml) for 14 days. Pull requests and manual runs exercise packaging without uploading. Follow the [CLI guide](CLI.md) after downloading. The [v1.0 release](https://github.com/abhirampodeti-star/PulseRoute/releases/tag/v1.0) preserves the submission files separately from short-lived CI artifacts.
+Successful pushes to main upload a commit-specific Linux archive and SHA-256 checksum to the [Actions run](https://github.com/abhirampodeti-star/PulseRoute/actions/workflows/ci.yml) for 14 days. Pull requests and manual runs exercise packaging without uploading. Follow the [CLI guide](CLI.md) after downloading. The [v1.0 release](https://github.com/abhirampodeti-star/PulseRoute/releases/tag/v1.0) preserves the original release files separately from short-lived CI artifacts.
 
 ## Publish a verified tag
 
 The [release workflow](../.github/workflows/release.yml) runs when a maintainer changes [the release manifest](../.github/release.json) on main. Update the manifest only to publish a release. Provide an existing version tag, its exact commit, the successful main CI run ID for that commit and the SHA-256 digest of the Linux archive. Publish while the CI artifact is available.
 
-The workflow checks the tag and run before packaging the tagged source, report and release notes. It checks the binary digest before uploading. A manual dispatch on main can retry an interrupted publication. Existing releases are never overwritten.
+The workflow checks the tag and run before packaging the tagged source and release notes. It checks the binary digest before uploading. A manual dispatch on main can retry an interrupted publication. Existing releases are never overwritten.

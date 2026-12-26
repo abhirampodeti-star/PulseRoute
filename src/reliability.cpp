@@ -49,7 +49,8 @@ Time Window::next() const {
 Window::Pending *Window::retry() {
   Pending *best = nullptr;
   for (auto &[id, p] : pending_) {
-    if (p.flight || p.message.packet.data.size() + 12 > control_.available())
+    if (p.flight || p.suppressed ||
+        p.message.packet.data.size() + 12 > control_.available())
       continue;
     if (!best || p.message.deadline < best->message.deadline)
       best = &p;

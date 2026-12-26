@@ -19,7 +19,7 @@ double rank(const Message &m, Time now, const Budget &b, const Congestion &cc) {
   if (eta > left)
     return -eta;
   double load = 1.0 - double(b.bytes) / cc.cwnd();
-  return m.priority * (1.0 - b.timeout_ratio) /
+  return (m.utility > 0 ? m.utility : m.priority) * (1.0 - b.timeout_ratio) /
          ((m.packet.data.size() + 12) * (1 + eta / left) * (1 + load));
 }
 } // namespace

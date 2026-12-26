@@ -104,8 +104,10 @@ int main(int argc, char **argv) try {
             << "NET samples=" << net.samples();
   if (net.samples())
     std::cout << " last_ms=" << net.last_ms() << " srtt_ms=" << net.srtt_ms()
-              << " rttvar_ms=" << net.variation_ms();
-  std::cout << " rto_ms=" << net.rto().count() << " timeouts=" << net.timeouts()
+              << " rttvar_ms=" << net.variation_ms()
+              << " jitter_ms=" << net.jitter_ms();
+  std::cout << " queue_ms=" << window.mean_queue_ms
+            << " rto_ms=" << net.rto().count() << " timeouts=" << net.timeouts()
             << " timeout_ratio=" << net.timeout_ratio() << '\n';
   return sent == (bulk ? bulk : 3) && window.acked == unsigned(bulk ? bulk : 2)
              ? 0

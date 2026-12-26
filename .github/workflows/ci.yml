@@ -32,8 +32,11 @@ jobs:
           python3 -m pip check
       - name: Release build, dashboard and benchmark replay
         run: bash scripts/verify.sh release
-      - name: Run the interview demo
+      - name: Check UDP delivery and scenario replay
         run: python3 scripts/demo.py
+      - name: Exercise isolated Linux NetEm links
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: sudo unshare --net --mount --propagation private /usr/bin/python3 -I tests/netem.py
       - name: AddressSanitizer and UndefinedBehaviorSanitizer
         run: bash scripts/verify.sh sanitizers
       - name: Package and smoke-test Linux binaries

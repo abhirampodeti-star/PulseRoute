@@ -199,7 +199,7 @@ if not multi:
             "jain_dsr":"Jain fairness"}).round(3), "Scheduler")
         table(values[HOST].rename(index=names, columns=dict(zip(HOST, [
               "CPU (%)", "CPU (ms)", "Peak RSS (KiB)", "Dispatch (ns)"]))).round(2), "Scheduler")
-        st.caption("CPU and memory were measured on the simulation host. They vary with hardware and load.")
+        st.caption("WFQ was profiled separately. CPU and memory measurements depend on host load.")
 
 with st.expander(f"Trial data · {names[focus]} · {len(filtered)} row{'s' if len(filtered) != 1 else ''}"):
     st.dataframe(filtered, hide_index=True, width="stretch")
@@ -220,5 +220,5 @@ with st.expander("How to read the results"):
     Compare strategies within each view. Recorded latency distributions are available for scheduling only.
     """)
     doc = "MULTIPATH.md" if multi else "README.md"
-    st.markdown(f"[Experiment design and limitations](https://github.com/abhirampodeti-star/PulseRoute/blob/v1.0/benchmarks/{doc})")
-st.caption("PulseRoute　 /　 v1.0　 ·　 Recorded benchmark results")
+    st.markdown(f"[Experiment design and limitations](https://github.com/abhirampodeti-star/PulseRoute/blob/main/benchmarks/{doc})")
+st.caption("PulseRoute　 /　 v1.1　 ·　 Recorded benchmark results")

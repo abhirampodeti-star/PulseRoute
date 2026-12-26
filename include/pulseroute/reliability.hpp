@@ -2,6 +2,8 @@
 #include "congestion.hpp"
 #include <map>
 namespace pulse {
+enum class RetryPolicy { until_deadline, estimated_arrival };
+
 // One window per destination. IDs must be unique for the session.
 class Window {
   struct Pending {
@@ -11,10 +13,12 @@ class Window {
     std::optional<Congestion::Flight> flight;
     unsigned retries;
     bool probe;
+    bool suppressed = false;
   };
   std::map<uint32_t, Pending> pending_;
   std::multimap<Time, Congestion::Flight> unconfirmed_;
   unsigned limit_;
+  RetryPolicy policy_;
   NetworkMonitor monitor_;
   Congestion control_;
 
@@ -23,8 +27,12 @@ class Window {
 
 public:
   unsigned acked = 0, retried = 0, expired = 0, exhausted = 0;
-  Window(unsigned limit, std::chrono::milliseconds rto)
-      : limit_(limit), monitor_(rto) {}
+  unsigned suppressed = 0;
+  double mean_queue_ms = 0;
+  uint64_t dispatched = 0;
+  Window(unsigned limit, std::chrono::milliseconds rto,
+         RetryPolicy policy = RetryPolicy::until_deadline)
+      : limit_(limit), policy_(policy), monitor_(rto) {}
   const NetworkMonitor &monitor() const { return monitor_; }
   const Congestion &control() const { return control_; }
   Budget budget() const;
@@ -43,7 +51,19 @@ public:
     update(now);
     if (now < control_.ready())
       return;
-    if (auto p = retry()) {
+    while (auto p = retry()) {
+      if (policy_ == RetryPolicy::estimated_arrival && monitor_.samples()) {
+        const auto b = budget();
+        const double eta =
+            b.delay_ms + 8000.0 * (p->message.packet.data.size() + 12) / b.bps;
+        if (std::chrono::duration<double, std::milli>(p->message.deadline - now)
+                .count() < eta) {
+          // Preserve the ID for a possible late ACK until the deadline.
+          p->suppressed = true;
+          ++suppressed;
+          continue;
+        }
+      }
       send(p->message.packet);
       p->flight =
           control_.charge(p->message.packet.data.size() + 12, now, monitor_);
@@ -51,6 +71,7 @@ public:
       ++p->retries;
       p->timeout = std::min(NetworkMonitor::max_rto, 2 * p->timeout);
       p->due = now + p->timeout;
+      return;
     }
   }
 
@@ -65,6 +86,9 @@ public:
     if (!m)
       return false;
     send(m->packet);
+    const auto wait =
+        std::chrono::duration<double, std::milli>(now - m->queued_at);
+    mean_queue_ms += (wait.count() - mean_queue_ms) / ++dispatched;
     track(*m, now);
     return true;
   }

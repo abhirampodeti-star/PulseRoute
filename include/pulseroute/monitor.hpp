@@ -9,7 +9,7 @@ namespace pulse {
 class NetworkMonitor {
   using Ms = std::chrono::milliseconds;
   Ms rto_;
-  double last_ = 0, srtt_ = 0, variation_ = 0;
+  double last_ = 0, srtt_ = 0, variation_ = 0, jitter_ = 0;
   uint64_t samples_ = 0, timeouts_ = 0, confirmed_ = 0;
 
 public:
@@ -25,7 +25,11 @@ public:
     ++confirmed_;
     if (retransmitted)
       return; // Karn: cannot identify which attempt produced the ACK.
-    last_ = std::chrono::duration<double, std::milli>(elapsed).count();
+    const auto sample =
+        std::chrono::duration<double, std::milli>(elapsed).count();
+    if (samples_)
+      jitter_ += (std::abs(sample - last_) - jitter_) / 16;
+    last_ = sample;
     if (!samples_) {
       srtt_ = last_;
       variation_ = last_ / 2;
@@ -44,6 +48,7 @@ public:
   uint64_t timeouts() const { return timeouts_; }
   double last_ms() const { return last_; }
   double srtt_ms() const { return srtt_; }
+  double jitter_ms() const { return jitter_; }
   double variation_ms() const { return variation_; }
   double timeout_ratio() const {
     const auto outcomes = timeouts_ + confirmed_;

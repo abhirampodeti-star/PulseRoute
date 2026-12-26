@@ -1,4 +1,4 @@
-"""Run paired PulseRoute trials. All four policies share the workload seed."""
+"""Run paired PulseRoute trials. All selected policies share the workload seed."""
 import argparse
 import contextlib
 import csv
@@ -20,6 +20,7 @@ PROFILES = {
                 (10000, 30000, 5000, 10000)],
 }
 POLICIES = ['fifo', 'priority', 'edf', 'adaptive']
+ALL_POLICIES = [*POLICIES, "wfq"]
 HOST = ['cpu_pct', 'cpu_ms', 'peak_rss_kib', 'dispatch_ns']
 SUMMARY = ['dsr', 'udr', 'useful_goodput_bps', 'retry_ratio', 'avg_ms', 'p50_ms',
            'p95_ms', 'p99_ms', 'jain_dsr', 'queue_expiry_ratio']
@@ -50,6 +51,8 @@ def main():
     parser.add_argument('--binary', type=Path, default=Path('build/pulse_bench'))
     parser.add_argument('--out', type=Path, default=Path('build/results'))
     parser.add_argument('--mode', choices=['sim', 'loopback', 'netem'], default='sim')
+    parser.add_argument('--policies', choices=ALL_POLICIES, nargs='+', default=POLICIES,
+                        help='Select schedulers. The default reproduces the original four policies.')
     parser.add_argument('--seeds', nargs='+', type=int, default=[11, 23, 37, 53, 71])
     parser.add_argument('--duration-ms', type=int, default=5000)
     settings = parser.add_mutually_exclusive_group()
@@ -76,11 +79,14 @@ def main():
         scenarios.pop('dynamic', None)
         check_capabilities()
 
+    if len(set(args.policies)) != len(args.policies):
+        parser.error('each policy may be selected only once')
     runs, profiles, summary = [], [], []
     for scenario, phases in scenarios.items():
-        groups = {p: [] for p in POLICIES}
+        groups = {p: [] for p in args.policies}
         for seed in args.seeds:
-            for index, policy in enumerate(POLICIES):
+            for policy in args.policies:
+                index = ALL_POLICIES.index(policy)
                 row = trial(args, phases, seed, index)
                 key = dict(mode=args.mode, scenario=scenario, policy=policy, seed=seed,
                            duration_ms=args.duration_ms, drain_ms=1000,

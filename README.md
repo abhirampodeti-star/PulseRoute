@@ -1,63 +1,101 @@
-# PulseRoute v1.0 | Deadline-aware UDP transport
+# PulseRoute
 
-[![PulseRoute CI](https://github.com/abhirampodeti-star/PulseRoute/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/abhirampodeti-star/PulseRoute/actions/workflows/ci.yml)
+[![Linux CI](https://github.com/abhirampodeti-star/PulseRoute/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/abhirampodeti-star/PulseRoute/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/abhirampodeti-star/PulseRoute?label=release)](https://github.com/abhirampodeti-star/PulseRoute/releases/latest)
 
-PulseRoute is a C++20 networking library and experiment suite for Linux. It schedules messages by urgency, size and estimated delivery probability. A sender can replace stale updates, retry reliable packets before their deadlines and switch between two paths when a link fails.
+**Deadline-aware UDP transport for C++20 on Linux.** PulseRoute schedules messages by their remaining lifetime, size and expected value. It can replace a queued position update, retry an unacknowledged alert while it can still arrive on time, or move traffic to a second path after a failure.
 
-[System design and algorithms](docs/DESIGN.md) · [Wire protocol](docs/PROTOCOL.md) · [Transport demos](docs/TRANSPORT.md) · [Verification and delivery](docs/VERIFICATION.md)
-
-[Technical report (PDF)](docs/PulseRoute-v1.0-Report.pdf) · [Five-minute demo](docs/DEMO.md) · [Release downloads](https://github.com/abhirampodeti-star/PulseRoute/releases/tag/v1.0)
+[Client API](docs/CLIENT.md) · [Wire protocol](docs/PROTOCOL.md) · [Architecture](docs/DESIGN.md) · [Benchmarks](benchmarks/README.md) · [Verification](docs/VERIFICATION.md)
 
 ## Quick start
 
-On Ubuntu 24.04 or WSL 2, install a C++20 compiler, CMake 3.20+, Ninja and Python 3.12. See [Windows and Ubuntu setup](Requirements.txt) for a fresh machine. From the repository root, run the following command.
+On Ubuntu 24.04 or [Windows with WSL 2](docs/SETUP.md), run the following in Bash. The examples use local UDP sockets and need no external service.
 
 ```bash
+sudo apt update
+sudo apt install -y git build-essential cmake ninja-build python3
+git clone https://github.com/abhirampodeti-star/PulseRoute.git
+cd PulseRoute
 python3 scripts/demo.py
 ```
 
-The demo builds the transport, shows how it recovers from a lost acknowledgment and reproduces 60 simulation trials. It starts a receiver on an available loopback port and checks three deliveries in order — brake, gps-new and diagnostics. The old GPS update is replaced before transmission. Only the Python standard library is required for this demo.
+The demo builds the C++ targets, sends three messages, drops an acknowledgment and verifies that the receiver delivers the retried message once. It then replays 60 simulation trials against the checked-in results. See [expected output and interpretation](docs/DEMO.md).
 
-## Experiment results
+## Use the library
 
-The benchmark uses matched workloads and five random seeds per scenario. Each simulation generates traffic for five seconds, then allows one second for delivery. The figures below describe these simulations. There are no hard real-time guarantees.
+Build the [complete client example](examples/session.cpp) and run it locally.
 
-| Experiment | Comparison | Result |
-|---|---|---|
-| [Dynamic network](benchmarks/README.md) | Adaptive vs FIFO | 51.54% vs 9.92% of offered utility delivered on time |
-| [Path A outage](benchmarks/MULTIPATH.md) | Adaptive vs A only | 86% vs 56% of brake alerts on time |
-| [Lossy alerts](benchmarks/MULTIPATH.md) | Critical copies vs adaptive alone | 243 vs 212 of 250 alerts on time, at 14,046 vs 7,601 mean forward bytes per trial |
+```bash
+cmake -S . -B build/release -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/release --target session_example
+./build/release/session_example
+```
 
-Adaptive scheduling led on mean delivered utility in four of six scenarios. FIFO led on the poor link and priority led on the satellite-like link. See the [scheduling trials](benchmarks/results/runs.csv) and [multipath trials](benchmarks/results/path_runs.csv) for individual observations.
+The example sends a 4,096-byte message across four datagrams. After the session opens, the application submits the payload and delivery requirements in one call.
 
-For all 52 transport tests and the original comparison demo, run `bash run.sh`. Then run `python3 benchmarks/run.py` and `python3 benchmarks/paths.py` to regenerate the two experiments under `build/`. For real UDP socket pairs on one host, try `python3 benchmarks/paths.py --mode loopback --duration-ms 500 --seeds 11`.
+```cpp
+using namespace std::chrono_literals;
 
-## Automated verification and delivery
+auto status = client.send(payload, {
+    .stream = 7,
+    .priority = 20,
+    .lifetime = 2s,
+    .reliable = true,
+});
+```
 
-[GitHub Actions](.github/workflows/ci.yml) checks the Release build, eight dashboard tests and deterministic replay of all 200 trials. A second build runs the transport suite under address and undefined-behavior sanitizers. Successful pushes to main provide a [Linux CLI archive](docs/CLI.md) and checksum in the Actions run. The [verification guide](docs/VERIFICATION.md) explains how to reproduce the checks locally.
+The return value reports queue admission. The application drives both peers with `poll()` and checks the receiver for complete messages. See the [client guide](docs/CLIENT.md) for backpressure, retries and shutdown.
+
+Other CMake projects can link `PulseRoute::pulseroute` through `add_subdirectory` or an installed package. The library has no Python dependency.
+
+## Transport capabilities
+
+| Component | Behavior |
+|---|---|
+| Scheduling | FIFO, strict priority, earliest deadline first, weighted fair queueing and adaptive utility per byte |
+| Reliability | Per-packet ACKs, bounded retries, duplicate suppression and optional arrival-time checks |
+| Flow control | Bounded queues, per-stream replacement, byte-based AIMD and packet pacing |
+| Telemetry | Smoothed RTT, RTT jitter, queue delay, timeout ratio and acknowledged delivery rate |
+| Multipath | Independent path probes, failover and selective replication through the [two-path API](benchmarks/MULTIPATH.md) |
+
+The session API targets trusted loopback applications. The multipath driver supports simulated links, connected UDP sockets and Linux network namespaces. The protocol provides no peer authentication, encryption, persistent duplicate history or hard real-time guarantee.
+
+## Benchmark results
+
+The benchmark suite covers **150 scheduling trials and 80 multipath trials**. Each scenario uses five paired seeds. Timely utility measures the share of offered message value that reaches the receiver by deadline.
+
+| Simulated scenario | Observation |
+|---|---|
+| Changing bandwidth, delay and loss | Adaptive delivered 51.54% of utility on time, versus 50.31% for priority, 45.60% for weighted fair queueing and 9.92% for FIFO. |
+| Temporary outage on path A | Adaptive routing met 86% of brake deadlines. Path B alone met 76.8% and path A alone met 56%. |
+| Lossy links with critical copies | On-time alerts rose from 212 to 243 of 250. Forward traffic increased by 84.8%. |
+
+Adaptive scheduling led on mean timely utility in four of six profiles. FIFO led on the poor link and priority on the satellite-like link. These are synthetic measurements. The [scheduling study](benchmarks/README.md) and [multipath study](benchmarks/MULTIPATH.md) describe the workloads, controls and limitations.
 
 ## Benchmark explorer
 
-Explore 200 recorded simulations in a Streamlit and Plotly dashboard. The dashboard reads the CSVs in [benchmarks/results](benchmarks/results) and runs independently of the C++ build.
+![PulseRoute comparing five scheduling policies on a dynamic link](dashboard/preview.png)
 
-![PulseRoute dashboard comparing adaptive scheduling with FIFO on a dynamic network](dashboard/preview.png)
-
-Run these commands from the repository root in Ubuntu 24.04 under WSL 2. The [setup guide](Requirements.txt) covers Python 3.12 and the other development tools.
+The dashboard reads the [recorded trials](benchmarks/results) directly. Filter by scenario, policy and seed, compare latency and deadlines, or export the selected trials as CSV. The optional live check requires a built `pulse_bench` executable.
 
 ```bash
+sudo apt install -y python3-venv
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r Requirements.txt
 python -m streamlit run dashboard/app.py
 ```
 
-Open [localhost:8501](http://localhost:8501) in Windows. Stop the server with Ctrl+C. Run `python tests/dashboard_checks.py -v` in the activated environment to check the data, charts and controls.
+Open [localhost:8501](http://localhost:8501). The live check runs on the machine hosting Streamlit.
 
-- **Scheduling** compares 120 trials across six network scenarios. Inspect deadline success by stream, latency percentiles, simulated drops, retransmission cost and host measurements.
-- **Multipath** compares 80 trials across four scenarios. Select **Path A outage** to inspect failures and recoveries, or **Lossy alerts** to compare the benefit of critical copies with their traffic cost.
-- Choose a scenario, strategy, baseline and seed. **All seeds** averages five runs. Each latency percentile is averaged across runs. Cards show the selected strategy and its difference from the baseline. Charts include all four strategies.
-- **Export CSV** saves the selected strategy’s rows. Expand **Trial data** to download the same scenario and seed selection across all strategies. The two experiments use different workloads, so compare results within each view.
+## Verification
 
-### Optional live UDP check
+```bash
+# With the dashboard environment activated
+bash scripts/verify.sh release
+bash scripts/verify.sh sanitizers
+```
 
-After building the transport, open **Scheduling → Live UDP check** and select **Run UDP check**. A separate table updates after each scheduler finishes. Download the four measured rows directly from the panel. This runs on the machine hosting Streamlit using local UDP sockets, seed 11, 500 ms of traffic and one second of drain per policy. No external network or special privileges are required. Host load can change these results. The experiment leaves the published CSVs untouched.
+The release checks build an external CMake consumer, test transport and dashboard behavior, and compare deterministic replay outputs byte for byte. The sanitizer build repeats the transport suite with AddressSanitizer and UndefinedBehaviorSanitizer.
+
+[Build and test guide](docs/VERIFICATION.md) · [CLI reference](docs/TRANSPORT.md) · [Original v1.0 study, PDF](docs/PulseRoute-v1.0-Report.pdf) · [Releases](https://github.com/abhirampodeti-star/PulseRoute/releases)

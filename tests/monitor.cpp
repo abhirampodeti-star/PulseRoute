@@ -26,6 +26,7 @@ int main(int argc, char **argv) try {
     w.track(second, start + 110ms);
     check(w.next() == start + 410ms);
     w.acknowledge({2, "", Kind::ack}, start + 250ms);
+    check(net.jitter_ms() == 2.5);
     check(net.last_ms() == 140 && net.srtt_ms() == 105 &&
           net.variation_ms() == 47.5 && net.rto() == 295ms);
   } else if (test == "bounds") {

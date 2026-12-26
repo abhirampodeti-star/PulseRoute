@@ -14,7 +14,7 @@ Both commands run inside the same WSL distribution from the project folder. If p
 - `sender [port [interval_ms [max_retries [initial_rto_ms [bulk_count]]]]]` defaults to 9000 and 100 ms. Omit bulk_count for the three-message demo. Set it to 1–10000 for a stream of full-sized reliable packets. The first packet goes immediately. The configured interval (1–1000 ms) sets the minimum gap between new packets. Congestion control can defer them longer. TX reports local sends. Exit 2 indicates missing confirmations or incomplete sends.
 - Loopback only (127.0.0.1). No root or external network access required. UDP does not guarantee delivery or order. The demo expects normal local delivery.
 
-## Milestone 5 | Congestion control
+## Congestion control
 
 Run `python3 tests/flow.py build` after building. A local UDP peer withholds ACKs for the first four full datagrams, checks that no fifth datagram arrives for another 100 ms, then returns credit. The sender must deliver 24 packets without retries, grow the window to 9600 bytes and finish with zero bytes outstanding. The producer queue holds only 16 messages. For a manual run use `./build/receiver 9000 24` followed by `./build/sender 9000 1 2 2000 24` in a second terminal.
 
@@ -26,9 +26,9 @@ The final FLOW line reports the window, current and peak outstanding bytes, loss
 - **Scheduling.** Due retries that fit go first in deadline order. New messages must fit the remaining credit regardless of priority. The adaptive score combines priority per byte, urgency and estimated success. Delivery time uses serialization plus half SRTT. The timeout ratio models failure, squared when there is time and permission for a second attempt. These are heuristics. The original single-process comparison below remains a fixed-rate baseline.
 - **Backpressure.** Queue::try_push returns accepted, replaced, full or invalid. Callers retain their message when full and can resume after space opens. The sender pauses bulk production at capacity and shares one epoll loop for feedback, expiry and pacing.
 
-## Milestone 4 | Monitoring
+## Monitoring
 
-The sender prints a final NET line for its peer. Each first-attempt ACK before the message deadline contributes one monotonic round-trip time sample. Retransmitted packets still count toward delivery confirmation but give ambiguous timing (Karn’s algorithm). With zero samples, RTT fields are omitted.
+The sender prints a final NET line for its peer. Each first-attempt ACK before the message deadline contributes one monotonic round-trip time sample. Retransmitted packets still count toward delivery confirmation but give ambiguous timing (Karn’s algorithm). With zero samples, RTT fields are omitted. `jitter_ms` smooths the absolute change between consecutive clean RTT measurements with gain 1/16. `queue_ms` averages time from admission to first dispatch, excluding retries and messages discarded before dispatch.
 
 - The first sample initializes SRTT to the measured RTT and RTTVAR to half that value. Later samples update RTTVAR with 1/4 of the absolute error against the previous SRTT and SRTT with 1/8 of the new measurement.
 - The next new reliable message uses SRTT + max(1 ms, 4 × RTTVAR), rounded up to milliseconds and bounded to 50–5000 ms for this lab. Existing timers retain their original schedule. Each retry doubles its own wait up to 5000 ms. Deadlines still take precedence.
@@ -36,7 +36,7 @@ The sender prints a final NET line for its peer. Each first-attempt ACK before t
 
 Run `ctest --test-dir build -R 'rtt|bounds|karn|backoff|independent|censored'` for deterministic timing tests. The UDP relay cases also check sample counts and timeout ratios.
 
-## Milestone 3 | Selective reliability
+## Selective reliability
 
 Brake and diagnostic packets request ACKs. GPS is best effort. A successful default run reports `acked=2 retries=0 exhausted=0`. Each reliable ID has its own timer. The sender starts with a 200 ms timeout and up to three retries after the initial send. It waits for the final ACK until timeout or deadline, whichever comes first. The 256-entry window accepts ACKs from the configured loopback peer only. IDs must be unique during a session.
 
@@ -48,7 +48,7 @@ Reproduce a lost final ACK after building with `python3 tests/loss.py build loss
 
 The receiver monitors a nonblocking socket and a monotonic one-shot timer with level-triggered epoll. It drains up to 32 packets per wakeup to keep timeouts responsive. The sender reuses the same reactor with timerfd for pacing. RAII closes descriptors on exit. The original synchronous demo retains its poll-based compatibility API. The updated receiver still accepts v0.1 best-effort data. Use the sender and receiver from the same build for reliable traffic.
 
-## Milestone 1 comparison demo
+## Single-process comparison
 
 Run `bash run.sh` in Ubuntu with g++, CMake and Ninja installed. No root access needed. To save a new CSV after building, use `./build/demo > run.csv`.
 
@@ -64,10 +64,10 @@ Two sockets in one process exchange real IPv4 UDP datagrams over loopback. The s
 
 Each policy receives the same batch. Message 3 replaces 2 before transmission. Message 5 needs 81.2 ms, longer than its deadline. EDF selects it first. The adaptive policy prefers packets estimated to fit, then maximizes priority times (1 + serialization time / remaining lifetime) divided by wire bytes. If none fit it tries the shortest. This is a heuristic. The sender never interrupts a transmission.
 
-Received IDs include late arrivals. Expired counts packets removed before sending. On-time utility sums the weights of packets received by deadline. The included sample is a single Linux run. Priority and adaptive tied on utility. This experiment cannot establish general superiority.
+Received IDs include late arrivals. Expired counts packets removed before sending. On-time utility sums the weights of packets received by deadline. The [included sample](../benchmarks/results/demo_sample.csv) is a single Linux run. Priority and adaptive tied on utility. This experiment cannot establish general superiority.
 
 ## Interface and decisions
 
-See include/pulseroute/pulse.hpp. One thread owns the endpoints and bounded queue. The vector keeps arrival order for ties. Selection and expiry are linear in queue length. The caller supplies unique IDs and globally scoped replacement keys. Deadlines use the local monotonic clock and stay on the sender. Malformed packets raise std::invalid_argument.
+See include/pulseroute/pulse.hpp. One thread owns the endpoints and bounded queue. The vector keeps arrival order for ties. The default adaptive policy scans the queue in linear time. The caller supplies unique IDs and stream-scoped replacement keys. Deadlines use the local monotonic clock and stay on the sender. Malformed packets raise std::invalid_argument.
 
-The v1 datagram has ASCII PRTE at offset 0, version 1 at 4, kind at 5 (0 best effort, 1 ACK, 2 reliable), a big-endian uint32 message ID at 6 and big-endian uint16 payload length at 10. Data payload is 1 to 1188 bytes. ACKs use the original ID and zero payload. No fragmentation.
+The v1 datagram has ASCII PRTE at offset 0, version 1 at 4, kind at 5 (0 best effort, 1 ACK, 2 reliable), a big-endian uint32 message ID at 6 and big-endian uint16 payload length at 10. Data payload is 1 to 1188 bytes. ACKs use the original ID and zero payload. The [session API](CLIENT.md) handles larger messages above this framing layer.

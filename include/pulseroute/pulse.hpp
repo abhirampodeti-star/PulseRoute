@@ -1,7 +1,9 @@
 #pragma once
 #include <chrono>
 #include <cstdint>
+#include <map>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,12 +39,15 @@ public:
   std::optional<Packet> receive(std::chrono::milliseconds timeout) const;
 };
 
-enum class Policy { fifo, priority, edf, adaptive };
+enum class Policy { fifo, priority, edf, adaptive, wfq };
 struct Message {
   Packet packet;
   Time deadline;
   uint8_t priority;
   std::optional<uint32_t> replacement_key{};
+  uint32_t stream = 0;
+  Time queued_at{};
+  double utility = 0; // Zero uses the priority as the utility weight.
 };
 struct Budget {
   uint32_t bps;
@@ -61,6 +66,10 @@ class Queue {
   std::vector<Message> pending_;
   size_t capacity_;
   Stats stats_;
+  // Virtual service already received by each backlogged stream.
+  double virtual_time_ = 0;
+  std::map<uint32_t, double> service_;
+  void retire_idle_streams();
 
 public:
   void expire(Time);
@@ -71,6 +80,7 @@ public:
     return result == Admission::accepted || result == Admission::replaced;
   }
   bool full() const { return pending_.size() >= capacity_; }
+  size_t available() const { return capacity_ - pending_.size(); }
   size_t size() const { return pending_.size(); }
   Time earliest_deadline() const;
   // Call expire(now) first. Mutating the queue invalidates the result.

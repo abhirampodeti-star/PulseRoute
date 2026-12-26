@@ -46,7 +46,7 @@ def delivery(values, names, multi, focus):
 
 def latency(values, names, focus):
     fig = go.Figure()
-    for (key, name), color in zip(names.items(), [GOLD, BLUE, LILAC, MINT]):
+    for (key, name), color in zip(names.items(), [GOLD, BLUE, LILAC, MINT, "#f18eaa"]):
         fig.add_scatter(x=["P50", "P95", "P99"], y=values.loc[key, ["p50_ms", "p95_ms", "p99_ms"]].tolist(),
                         name=name, mode="lines+markers", marker=dict(size=8, color=color),
                         line=dict(color=color, width=3.5 if key == focus else 2),

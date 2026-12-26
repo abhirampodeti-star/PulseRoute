@@ -159,7 +159,7 @@ int main(int argc, char **argv) try {
   auto start = Clock::now();
   if (argc < 6)
     throw std::invalid_argument("use benchmarks/run.py");
-  auto policy = static_cast<Policy>(number(argv[1], 0, 3));
+  auto policy = static_cast<Policy>(number(argv[1], 0, 4));
   unsigned seed = number(argv[2], 0, 2147483647);
   unsigned duration = number(argv[3], 100, 60000);
   int tx = -1, rx = -1;

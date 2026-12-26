@@ -1,3 +1,63 @@
-build/
+# Out-of-source builds and local CMake configuration
+/build/
+/build-*/
+/cmake-build-*/
+/out/
+CMakeUserPresets.json
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+CTestTestfile.cmake
+Testing/
+.ninja_deps
+.ninja_log
+build.ninja
+
+# Compiler output, coverage and local profiling
+*.o
+*.a
+*.so
+*.so.*
+*.gcda
+*.gcno
+*.profraw
+*.profdata
+perf.data
+perf.data.*
+callgrind.out.*
+massif.out.*
+/core
+/core.[0-9]*
+
+# Generated runs and packet captures. Keep benchmarks/results/ under version control.
+/results/
+/run.csv
+*.pcap
+*.pcapng
+
+# Python and Streamlit
 .venv/
+venv/
 __pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.streamlit/secrets.toml
+.env
+.env.*
+!.env.example
+
+# Local editor and OS state
+.cache/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/tasks.json
+!.vscode/launch.json
+*.swp
+*~
+.DS_Store
+Thumbs.db

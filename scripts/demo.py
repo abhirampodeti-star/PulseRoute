@@ -54,7 +54,7 @@ def simulate(directory):
 
 def main():
     print("Building the C++20 release targets...", flush=True)
-    run("cmake", "-S", ROOT, "-B", BUILD, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
+    run("cmake", "-S", ROOT, "-B", BUILD, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DPULSEROUTE_BUILD_TOOLS=ON",
         f"-DPython3_EXECUTABLE={sys.executable}")
     run("cmake", "--build", BUILD, "--parallel", "2", "--target", "sender", "receiver",
         "pulse_bench", "pulse_paths")

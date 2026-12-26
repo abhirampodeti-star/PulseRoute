@@ -50,6 +50,8 @@ def live():
                               text=True) as child:
             try:
                 start = time.monotonic()
+                forwarded = []
+                injected = False
                 while child.poll() is None:
                     elapsed = time.monotonic() - start
                     check(elapsed < 10, 'stalled')
@@ -59,13 +61,24 @@ def live():
                         if path == 0 and .6 < time.monotonic() - start < 1.9:
                             continue
                         peer.send(data)
+                        # Replication is conditional on the 20 ms deadline. A
+                        # busy host may correctly skip every optional copy.
+                        packet_id = int.from_bytes(data[6:10], "big")
+                        if data[5] == 2 and packet_id < (1 << 31):
+                            forwarded.append(packet_id)
+                            if not injected:
+                                peer.send(data)
+                                forwarded.append(packet_id)
+                                injected = True
                 out = child.communicate()[0]
                 print(out)
                 check(child.returncode == 0, out)
                 row = dict(s.split('=', 1) for s in out.splitlines())
                 check(int(row['a_failures']) >= 1 and int(row['a_recoveries']) >= 1, row)
                 check(int(row['b_transmissions']) > 0 and int(row['a_transmissions']) > 0, row)
-                check(int(row['duplicates']) > 0, row)
+                check(injected, 'no application packet available for duplicate test')
+                check(int(row['delivered']) == len(set(forwarded)), row)
+                check(int(row['duplicates']) == len(forwarded) - len(set(forwarded)), row)
                 check(0 < int(row['confirmed']) <= int(row['delivered']) <= 30, row)
             finally:
                 if child.poll() is None:

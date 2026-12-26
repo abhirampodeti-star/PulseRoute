@@ -56,9 +56,17 @@ classDiagram
 ```
 
 - **Lifetime.** The endpoint owns its socket. Reactor owns the epoll and timer descriptors. The endpoint must remain open while watched. Queue and window state belong to the event loop. Callers must serialize mutations.
-- **Admission.** Supply a unique ID, a positive priority and an absolute deadline on the local steady clock. A replacement key identifies the entire replaceable stream within the queue. An accepted update replaces its unsent predecessor. An invalid update preserves the current unexpired value. A full queue returns control to the producer.
-- **Selection.** Expire stale entries before calling `candidate`. Its pointer is valid only until queue mutation. `take` expires entries and transfers the chosen message by value. The vector preserves insertion order on equal scores. Scanning and removal each take O(q) for q queued messages.
+- **Admission.** Supply a unique ID, a positive priority and an absolute deadline on the local steady clock. Queued updates replace only entries with the same stream ID and replacement key. An accepted update replaces its unsent predecessor. An invalid update preserves the current unexpired value. A full queue returns control to the producer.
+- **Selection.** Expire stale entries before calling `candidate`. Its pointer is valid only until queue mutation. `take` expires entries and transfers the chosen message by value. The vector preserves insertion order on equal scores. With the default scheduler, scanning and removal each take O(q) for q queued messages.
 - **Accounting.** The sample sender holds 16 queued messages. A window tracks at most 256 reliable IDs in an ordered map. Lookup costs O(log n), and expiration and retry selection scan up to n entries. Receiver duplicate history grows with the number of distinct IDs during a session. Long-lived deployments would need session rotation or a bounded replay policy.
+
+## Scheduling policies
+
+The [session API](CLIENT.md) handles packetization and ACK bookkeeping for applications. Lower-level callers can use the queue and window independently. A session chooses a policy at construction.
+
+**Weighted fair queueing (WFQ)** uses a self-clocked approximation. The scheduler considers the first eligible packet per stream. It adds wire bytes divided by priority to that stream's virtual service and selects the smallest resulting finish value. Only dispatch commits the charge. A newly active stream starts at current virtual time. Retired streams keep no credit. Keep priority constant within a stream for stable service weights. Equal finish values retain insertion order.
+
+The fair scheduler uses O(q log s) work per selection for q queued packets across s active streams, and O(s) service state. Expiry and replacement do not charge service. Pacing and byte credit still apply. This policy provides no strict delay bound.
 
 ## Adaptive scheduling
 
@@ -70,7 +78,7 @@ The [queue](../src/queue.cpp) first rejects candidates that exceed the available
 | T | Seconds remaining until deadline |
 | C | Estimated delivery time in seconds, 8B / pacing rate + estimated one-way delay |
 | p | Fraction of resolved feedback outcomes that timed out |
-| U | Message priority, used as the utility weight |
+| U | Explicit utility when positive, otherwise message priority |
 
 For a feasible candidate, the score is **U × (1 − p) × (1 + C / T) / B**. If a reliable message can fit one retry before its deadline, substitute p² for p. This assumes independent failures. With C greater than T, the score is −C. If all messages look late, the least costly one can still be sent. Probability and propagation estimates can be wrong, especially when feedback is sparse.
 

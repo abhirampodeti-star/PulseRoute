@@ -46,16 +46,14 @@ jobs:
               and .conclusion == "success"'
           dest=$(mktemp -d)
           gh run download "$run" --name "PulseRoute-linux-x64-$commit" --dir "$dest"
-          zip="PulseRoute-$tag-Submission.zip"
-          pdf="PulseRoute-$tag-Report.pdf"
+          zip="PulseRoute-$tag-Source.zip"
           cli=PulseRoute-linux-x64.tar.gz
           git archive --format=zip --prefix="PulseRoute-$tag/" -o "$dest/$zip" "$commit"
-          git show "$commit:docs/$pdf" > "$dest/$pdf"
           git show "$commit:docs/RELEASE.md" > "$dest/notes.md"
           cd "$dest"
           echo "$digest  $cli" | sha256sum -c -
           unzip -tq "$zip"
-          sha256sum "$cli" "$pdf" "$zip" > SHA256SUMS
+          sha256sum "$cli" "$zip" > SHA256SUMS
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "PulseRoute $tag | Deadline-aware UDP transport" --notes-file notes.md \
-            "$zip" "$pdf" "$cli" SHA256SUMS
+            "$zip" "$cli" SHA256SUMS

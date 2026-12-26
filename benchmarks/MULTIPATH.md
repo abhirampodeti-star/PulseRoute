@@ -52,13 +52,13 @@ ctest --test-dir build/release -R paths_live -V
 
 The runner passes two connected UDP socket pairs to the C++ process. The live integration test uses two UDP forwarders and drops both directions on A from 0.6 to 1.9 seconds. It checks failure, recovery, duplicate suppression and continued delivery. Host timing affects live measurements.
 
-Optional Linux lab mode uses `--mode netem --scenarios asymmetric --seeds 11` with the same binary. Each path uses its own pair of isolated network namespaces, virtual Ethernet pair and traffic-control configuration. See [lab prerequisites](README.md). This host lacks the Linux administration capabilities for that mode. The scheduled outage profile is simulation-only.
+Optional Linux lab mode uses `--mode netem --scenarios asymmetric --seeds 11` with the same binary. Each path uses its own pair of isolated network namespaces, virtual Ethernet pair and traffic-control configuration. See [lab prerequisites](README.md). The scheduled outage profile is simulation-only.
 
 ## Application integration
 
 The original single-path sender and receiver remain compatible. The multipath driver is [pulse_paths](paths.cpp). Both ends share one session per run. Use one Multipath object and one PathReceiver per peer.
 
-1. Submit unique application IDs below 2³¹. Only the low 31 bits are available because probes use the high bit. The 128-entry queue retains v0.5 backpressure and pending GPS replacement.
+1. Submit unique application IDs below 2³¹. Only the low 31 bits are available because probes use the high bit. The 128-entry queue retains bounded admission and pending GPS replacement.
 2. Call poll with monotonic time and send the returned packets on their indicated sockets immediately. Each path has its own congestion window, pacing timer, RTT samples and timeout estimator. The driver treats socket errors as fatal. Failure detection covers missing feedback.
 3. At the receiver, pass packets from both sockets to the same PathReceiver. Deliver only when the result requests it. Return each ACK on the incoming path. Retain the receiver for the session, then discard it. Its duplicate set grows with unique delivered IDs.
 4. Feed ACKs to acknowledge with the incoming path index. Wait until the next socket event, application submission or wake time. A valid ACK ends logical retries. Each remaining copy keeps its own flight charge until that path confirms, expires or times out.

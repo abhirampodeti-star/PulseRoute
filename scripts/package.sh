@@ -8,7 +8,7 @@ if [[ $(uname -sm) != "Linux x86_64" ]]; then
   exit 1
 fi
 tar -czf "build/$archive" docs/CLI.md benchmarks/{run,paths,lab}.py \
-  build/release/{sender,receiver,demo,pulse_bench,pulse_paths}
+  build/release/{sender,receiver,demo,session_example,pulse_bench,pulse_paths}
 (
   cd build
   sha256sum "$archive" > "$archive.sha256"
@@ -21,5 +21,6 @@ tar -xzf "build/$archive" -C "$stage"
 python3 tests/processes.py "$stage/build/release" processes
 cd "$stage"
 build/release/demo
+build/release/session_example
 python3 benchmarks/run.py --binary build/release/pulse_bench --seeds 11 --duration-ms 200 --scenarios ideal
 python3 benchmarks/paths.py --binary build/release/pulse_paths --seeds 11 --duration-ms 200 --scenarios outage

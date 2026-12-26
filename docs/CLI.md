@@ -2,12 +2,13 @@
 
 The GitHub Actions artifact contains x86-64 executables built on Ubuntu 24.04 and two Python benchmark drivers. Use Ubuntu 24.04 or a compatible Linux system, including WSL 2. The drivers need Python 3.12 with its standard library. No installation or elevated privileges are needed.
 
-Unzip the Actions download into an empty directory. Inside that directory, verify and unpack the archive.
+Unzip the Actions download into an empty directory. For a release download, use the SHA256SUMS file instead of the individual checksum below. The session example requires the v1.1 build or newer.
 
 ```bash
 sha256sum -c PulseRoute-linux-x64.tar.gz.sha256
 tar -xzf PulseRoute-linux-x64.tar.gz
 build/release/demo
+build/release/session_example
 ```
 
 For a two-process demo, run `build/release/receiver 9000`. Once it prints `READY`, run `build/release/sender 9000 100` from a second terminal in the same directory and Linux environment. Expect brake, gps-new and diagnostics, in that order. The sender reports two acknowledgments and the receiver exits after a short grace period.

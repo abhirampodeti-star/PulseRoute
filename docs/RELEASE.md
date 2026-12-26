@@ -1,20 +1,21 @@
-# PulseRoute v1.0
+# PulseRoute v1.1
 
-This release combines a C++20 UDP transport for Linux, an interactive benchmark dashboard and 200 reproducible network simulations. It includes deadline-aware scheduling, selective retries, congestion control, two-path failover and optional duplication of urgent messages.
+PulseRoute now includes an installable C++20 client, weighted fair queueing and a five-policy benchmark dashboard.
 
-## Choose a download
+## Changes
 
-- **PulseRoute-v1.0-Submission.zip** contains the complete source, dashboard, tests, raw results, project report and interview guide. Extract it and start with README.md.
-- **PulseRoute-v1.0-Report.pdf** is the standalone seven-page technical report.
-- **PulseRoute-linux-x64.tar.gz** contains the five tested Linux executables, benchmark drivers and CLI instructions for Ubuntu 24.04 x86-64 or compatible WSL 2 systems.
-- **SHA256SUMS** lists checksums for these three files. Run `sha256sum -c SHA256SUMS` in the directory containing all three downloads.
+- Use `find_package(PulseRoute 1.1 CONFIG REQUIRED)` or embed the library with `add_subdirectory`. Both expose `PulseRoute::pulseroute`.
+- Connect a loopback client to a session receiver. A message can span up to 64 fragments, with independent acknowledgments, bounded reassembly and duplicate suppression.
+- Supply stream-specific replacement, priority, utility and lifetime settings. The client avoids retries that are predicted to arrive too late.
+- Compare five scheduling strategies across 150 trials and inspect 80 multipath trials. The original 200 simulation records remain unchanged.
+- Inspect RTT jitter and average queue delay in the sender's NET output.
 
-## Quick demonstration
+## Compatibility
 
-From the extracted submission directory on Ubuntu with a C++20 compiler, CMake, Ninja and Python 3.12, run `python3 scripts/demo.py`. This demonstrates delivery and ACK loss using real UDP loopback sockets, then reproduces 60 simulated trials.
+The base v1 datagram format is unchanged. Applications using the session envelope must use session-aware receivers. Rebuild C++ consumers against the new headers and library. The four-policy benchmark remains the default for replay compatibility. Pass `--policies fifo priority edf adaptive wfq` to include all five.
 
-## Verification and scope
+## Artifacts
 
-The release checks cover 52 transport tests, eight dashboard tests, address and undefined-behavior sanitizers, byte-for-byte replay of the published simulations and a smoke test of the unpacked CLI. Results describe controlled simulations and local UDP experiments. Physical network behavior and privileged NetEm integration remain unverified.
+The source archive includes the C++ library, command-line tools, dashboard, documentation, tests and recorded data. The Linux x86-64 archive contains the executables and benchmark drivers for Ubuntu 24.04 and compatible systems. Verify both downloads with `sha256sum -c SHA256SUMS`. The original v1.0 report in the source tree describes the four-policy study.
 
-[Report](https://github.com/abhirampodeti-star/PulseRoute/blob/v1.0/docs/PulseRoute-v1.0-Report.pdf) · [Interview demo](https://github.com/abhirampodeti-star/PulseRoute/blob/v1.0/docs/DEMO.md) · [Verification guide](https://github.com/abhirampodeti-star/PulseRoute/blob/v1.0/docs/VERIFICATION.md)
+[Client API](https://github.com/abhirampodeti-star/PulseRoute/blob/v1.1/docs/CLIENT.md) · [Benchmarks](https://github.com/abhirampodeti-star/PulseRoute/blob/v1.1/benchmarks/README.md) · [Verification](https://github.com/abhirampodeti-star/PulseRoute/blob/v1.1/docs/VERIFICATION.md)

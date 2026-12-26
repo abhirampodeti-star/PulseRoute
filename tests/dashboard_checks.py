@@ -15,7 +15,7 @@ import plots
 
 class TrialTests(unittest.TestCase):
     def test_coverage(self):
-        for multi, expected in ((False, 120), (True, 80)):
+        for multi, expected in ((False, 150), (True, 80)):
             trials = load_trials(multi)
             self.assertEqual(len(trials), expected)
             self.assertEqual(trials.seed.nunique(), 5)
@@ -24,6 +24,8 @@ class TrialTests(unittest.TestCase):
         for multi in (False, True):
             trials = load_trials(multi)
             reference = pd.read_csv(SOURCE / ("path_summary.csv" if multi else "summary.csv"))
+            if not multi:
+                reference = pd.concat([reference, pd.read_csv(SOURCE / "wfq_summary.csv")])
             for scenario in (PATHS if multi else SCENARIOS):
                 avg = means(select(trials, scenario, None), multi)
                 control = reference.loc[reference.scenario == scenario].set_index("routing" if multi else "policy")
@@ -47,7 +49,7 @@ class TrialTests(unittest.TestCase):
         self.assertTrue(rows.cpu_ms.gt(0).all())
         with tempfile.TemporaryDirectory() as root:
             folder = Path(root)
-            for name in ["runs.csv", "profile.csv"]:
+            for name in ["runs.csv", "profile.csv", "wfq_runs.csv", "wfq_profile.csv"]:
                 df = pd.read_csv(SOURCE / name)
                 if name == "profile.csv":
                     df = df.iloc[:-1]
@@ -81,6 +83,8 @@ class TrialTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertEqual(len(app.get("plotly_chart")), 4)
         app.selectbox(key="policy_scenario").select("ideal").run()
+        app.selectbox(key="policy_focus").select("wfq").run()
+        self.assertIn("Trial data · WFQ · 5 rows", [item.label for item in app.expander])
         app.selectbox(key="policy_focus").select("fifo").run()
         self.assertNotIn("FIFO", app.selectbox(key="policy_base_fifo").options)
         app.get("button_group")[0].select("Multipath").run()

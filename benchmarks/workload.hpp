@@ -42,6 +42,7 @@ inline std::vector<Record> generate(unsigned seed, Time end) {
 inline Message make_message(const Record &r, uint32_t id) {
   auto &s = streams[r.stream];
   Message m{{id, std::string(s.bytes, 'x'), s.kind}, r.deadline(), s.utility};
+  m.stream = static_cast<uint32_t>(r.stream);
   if (std::string_view(s.name) == "gps")
     m.replacement_key = 1;
   return m;
